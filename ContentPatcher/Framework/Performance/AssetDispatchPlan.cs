@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using ContentPatcher.Framework.Patches;
+using ContentPatcher.Framework.Conditions;
 
 namespace ContentPatcher.Framework.Performance;
 
@@ -118,6 +120,20 @@ internal sealed class AssetPatchPlan<T> where T : class
 /// <summary>Native loader and editor locale predicates, with lazy per-request localized default probing.</summary>
 internal static class AssetPatchSelection
 {
+    // Only a native result carries this private ownership marker. Other enumerables, including
+    // arrays supplied by third-party hooks, are copied just as they were before F04.
+    private sealed class OwnedSelection<T>(T[] items) : IEnumerable<T>
+    {
+        public T[] Items { get; } = items;
+        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)this.Items).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+    }
+
+    public static IEnumerable<T> Own<T>(T[] items) => new OwnedSelection<T>(items);
+
+    public static T[] Materialize<T>(IEnumerable<T> items)
+        => AssetDispatchOptimization.Enabled && items is OwnedSelection<T> owned ? owned.Items : items.ToArray();
+
     public static T[] SelectLoaders<T>(T[] candidates, string? locale, Func<T, bool> ready, Func<T, string?> targetLocale, Func<bool> skipLocalizedDefault)
     {
         List<T>? result = null;

@@ -119,10 +119,10 @@ internal class PatchManager
             return;
 
         LoadPatch[] loaders = !ignoreLoadPatches
-            ? AsArray(this.GetCurrentLoaders(e))
+            ? Performance.AssetPatchSelection.Materialize(this.GetCurrentLoaders(e))
             : [];
 
-        IPatch[] editors = AsArray(this.GetCurrentEditors(e));
+        IPatch[] editors = Performance.AssetPatchSelection.Materialize(this.GetCurrentEditors(e));
 
         if (loaders.Length > 0 || editors.Length > 0)
         {
@@ -476,9 +476,9 @@ internal class PatchManager
         IAssetName baseAssetName = request.NameWithoutLocale;
         if (this.GetTargetDispatchPlan(baseAssetName) is { } plan)
         {
-            return Performance.AssetPatchSelection.SelectLoaders(plan.Loaders, assetName.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale,
+            return Performance.AssetPatchSelection.Own(Performance.AssetPatchSelection.SelectLoaders(plan.Loaders, assetName.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale,
                 () => !this.RawFileContentManager.DoesAssetExist<object>($"{baseAssetName}.fr-FR")
-                    || !this.RawFileContentManager.DoesAssetExist<object>($"{baseAssetName}"));
+                    || !this.RawFileContentManager.DoesAssetExist<object>($"{baseAssetName}")));
         }
 
         bool skipLocalizedAssetByDefault =
@@ -510,7 +510,7 @@ internal class PatchManager
             return [];
 
         if (this.GetTargetDispatchPlan(request.NameWithoutLocale) is { } plan)
-            return Performance.AssetPatchSelection.SelectEditors(plan.Plan.GetCandidates(patchType.Value), request.Name.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale);
+            return Performance.AssetPatchSelection.Own(Performance.AssetPatchSelection.SelectEditors(plan.Plan.GetCandidates(patchType.Value), request.Name.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale));
 
         return this
             .GetPatches(request.NameWithoutLocale)
@@ -538,12 +538,6 @@ internal class PatchManager
             // Preserve the reflection path's exception boundary; never retry after a callback may have been registered.
             throw new TargetInvocationException(ex);
         }
-    }
-
-    private static T[] AsArray<T>(IEnumerable<T> values)
-    {
-        // Compiled selection owns a new result array; native/Harmony enumeration is still materialized normally.
-        return Performance.AssetDispatchOptimization.Enabled && values is T[] array ? array : values.ToArray();
     }
 
     private Performance.TargetDispatchPlan? GetTargetDispatchPlan(IAssetName assetName)

@@ -35,6 +35,9 @@ internal class AssetDispatchTests
         Assert.That(plan.GetCandidates(PatchType.EditImage), Is.EqualTo(new[] { c }));
         Assert.That(plan.GetCandidates(PatchType.EditMap), Is.EqualTo(new[] { e }));
         Assert.That(plan.GetCandidates(PatchType.Include), Is.Empty);
+        var external = new[] { a, b };
+        Assert.That(AssetPatchSelection.Materialize(external), Is.Not.SameAs(external));
+        Assert.That(AssetPatchSelection.Materialize(AssetPatchSelection.Own(external)), Is.SameAs(external));
         Assert.That(Build(a, new Candidate("custom", PatchType.EditData, Qualified: false)), Is.Null);
         Assert.That(Build(Enumerable.Repeat(a, AssetPatchPlan<Candidate>.MaximumPatches + 1).ToArray()), Is.Null);
     }
