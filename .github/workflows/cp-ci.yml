@@ -38,6 +38,8 @@ jobs:
         run: dotnet build Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false
       - name: Run managed regression tests
         run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release --no-build -p:GamePath="${{ github.workspace }}/.cp-build-references" --logger "trx;LogFileName=cp-tests.trx"
+      - name: Verify actual native regression execution
+        run: python cp-fork/verify_tests.py Tests.Mods/TestResults/cp-tests.trx
       - uses: actions/upload-artifact@v4
         if: always()
         with:

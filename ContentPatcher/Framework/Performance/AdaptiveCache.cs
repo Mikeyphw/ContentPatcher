@@ -10,6 +10,7 @@ internal sealed class AdaptiveCache<TKey, TValue>(long budget, int initialCapaci
     private readonly object Gate = new();
     private readonly Dictionary<TKey, Entry> Entries = [];
     private readonly LinkedList<TKey> Recency = new();
+    private readonly int StartingCapacity = initialCapacity;
     private int Capacity = initialCapacity;
     private long Weight, Hits, Misses, Stores, Evictions, Growths;
 
@@ -71,7 +72,7 @@ internal sealed class AdaptiveCache<TKey, TValue>(long budget, int initialCapaci
             this.Entries.Clear();
             this.Recency.Clear();
             this.Weight = 0;
-            this.Capacity = initialCapacity;
+            this.Capacity = this.StartingCapacity;
         }
     }
 }

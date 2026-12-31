@@ -22,7 +22,9 @@ jobs:
           dotnet-version: |
             6.0.x
             10.0.x
-      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false
+      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false --logger "trx;LogFileName=cp-release-tests.trx"
+      - name: Verify actual native regression execution
+        run: python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-release-tests.trx
       - name: Build fork candidate
         shell: bash
         run: |
