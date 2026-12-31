@@ -35,6 +35,8 @@ internal sealed class CompiledDynamicDependencies
         var external = new InvariantDictionary<IInvariantSet>();
         MutableInvariantSet interdependent = [];
         int edges = 0;
+        long externalEdges = 0;
+        long traversalSteps = 0;
 
         foreach ((string name, IInvariantSet raw) in direct)
         {
@@ -63,7 +65,7 @@ internal sealed class CompiledDynamicDependencies
 
             bool Enqueue(string dependency)
             {
-                if (dependency.Length > 512)
+                if (dependency.Length > 512 || ++traversalSteps > 8L * edgeBudget)
                     return false;
                 if (visited.Add(dependency))
                     queue.Enqueue(dependency);
@@ -88,7 +90,7 @@ internal sealed class CompiledDynamicDependencies
                     {
                         next = externalDependencies(dependency);
                         // Do not retain mod-supplied mutable sets; freeze the observed registration metadata.
-                        if (next is { Count: > 4096 })
+                        if (next is { Count: > 4096 } || (externalEdges += next?.Count ?? 0) > edgeBudget)
                             return null;
                         next = next == null ? InvariantSets.Empty : new MutableInvariantSet(next).GetImmutable();
                         external[dependency] = next;
