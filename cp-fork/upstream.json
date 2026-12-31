@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "repository": "Pathoschild/StardewMods",
+  "repository_id": 66185752,
+  "branch": "stable",
+  "commit": "28e2c6a9199c9de16a643da7de7ce0fc93ed0f5b",
+  "tree": "0963b700a016d3f0270ca043f086d545a0943d5d",
+  "content_patcher_version": "2.9.1"
+}

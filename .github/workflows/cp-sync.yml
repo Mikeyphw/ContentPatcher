@@ -1,0 +1,48 @@
+name: CP upstream sync
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Create stable synchronization PR and request protected auto-merge
+        type: boolean
+        default: false
+      develop:
+        description: Rehearse upstream develop (read-only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: cp-upstream-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test trusted synchronization policy
+        run: python3 -m unittest discover -s cp-fork -p 'test_*.py'
+      - name: Rehearse or publish
+        env:
+          GH_TOKEN: ${{ secrets.CP_SYNC_TOKEN || github.token }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+          DEVELOP: ${{ inputs.develop }}
+          GIT_CONFIG_NOSYSTEM: '1'
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          args=()
+          if [[ "$DEVELOP" == true ]]; then args+=(--develop); elif [[ "$PUBLISH" == true ]]; then args+=(--publish); fi
+          python3 cp-fork/sync.py "${args[@]}" --report "$RUNNER_TEMP/cp-sync.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cp-sync-receipt
+          path: ${{ runner.temp }}/cp-sync.json
+          if-no-files-found: warn

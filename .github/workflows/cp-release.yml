@@ -1,0 +1,40 @@
+name: CP release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: StardewModders/mod-reference-assemblies
+          ref: 0141355fecb8536715ecff22f99374b5e632cbed
+          path: .cp-build-references
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false
+      - name: Build fork candidate
+        shell: bash
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("ContentPatcher/ContentPatcher.csproj").findtext(".//Version"))')
+          dotnet build ContentPatcher/ContentPatcher.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=true -p:Version="$version-cp.1"
+      - name: Verify and fingerprint release candidate
+        run: |
+          python3 cp-fork/package.py _releases
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContentPatcher-release-candidate
+          path: |
+            _releases/*.zip
+            _releases/cp-receipt.json
+          if-no-files-found: error

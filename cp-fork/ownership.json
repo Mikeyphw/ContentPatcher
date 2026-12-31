@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "protected_prefixes": [
+    ".github/",
+    "cp-fork/",
+    "Tests.Mods/",
+    "Common/"
+  ],
+  "protected_names": [
+    ".gitattributes",
+    ".gitmodules",
+    "Directory.Build.props",
+    "Directory.Packages.props",
+    "global.json"
+  ],
+  "protected_suffixes": [
+    ".csproj",
+    ".props",
+    ".targets",
+    ".slnx",
+    ".yml",
+    ".yaml"
+  ],
+  "fork_owned_prefixes": [
+    "ContentPatcher/Framework/Performance/"
+  ],
+  "required_check": "CP required CI",
+  "strategy": "normal merge then exact additive C# imports; refuse unknown conflicts or protected upstream changes"
+}

@@ -2,6 +2,7 @@ name: Build releases
 on: [push, workflow_dispatch]
 jobs:
     build:
+        if: github.repository == 'Pathoschild/StardewMods'
         runs-on: ubuntu-latest
         permissions:
            id-token: write     # for attestation
