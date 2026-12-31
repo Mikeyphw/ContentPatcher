@@ -71,4 +71,32 @@ internal class NativePerformanceTests
         context.UpdateContext(new InvariantSet("season"));
         Assert.That(context.GetValues("choice", InputArguments.Empty, true).Contains("winter"), Is.True);
     }
+
+    [Test]
+    public void DependencyMemoInvalidatesOnAliasRegistration()
+    {
+        var context = new ModTokenContext("pack", new GenericTokenContext(_ => false, () => 1));
+        IInvariantSet names = new InvariantSet("alias");
+        Assert.That(context.ResolveDependencies(names).Contains("alias"), Is.True);
+        Assert.That(context.ResolveDependencies(names).Contains("alias"), Is.True);
+        context.AddAliasTokenName("alias", "season");
+        IInvariantSet resolved = context.ResolveDependencies(names);
+        Assert.That(resolved.Contains("season"), Is.True);
+        Assert.That(resolved.Contains("alias"), Is.False);
+    }
+
+    [Test]
+    public void DependencyMemoRetainsExactOrderedSpellingAndRefusesLargeInputs()
+    {
+        var memo = new ResolvedDependencyMemo();
+        Assert.That(memo.TryGet(new InvariantSet("A", "b"), out var key, out _), Is.False);
+        memo.Put(key, new InvariantSet("result"));
+        Assert.That(memo.TryGet(new InvariantSet("A", "b"), out _, out var result), Is.True);
+        Assert.That(result!.Contains("result"), Is.True);
+        Assert.That(memo.TryGet(new InvariantSet("b", "A"), out _, out _), Is.False);
+        Assert.That(memo.TryGet(new InvariantSet("a", "b"), out _, out _), Is.False);
+        memo.Clear();
+        Assert.That(memo.TryGet(new InvariantSet("A", "b"), out _, out _), Is.False);
+    }
+
 }

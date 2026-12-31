@@ -20,6 +20,8 @@ concurrency:
 jobs:
   sync:
     if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,6 +33,7 @@ jobs:
         run: python3 -m unittest discover -s cp-fork -p 'test_*.py'
       - name: Rehearse or publish
         env:
+          CP_MIRROR_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.CP_SYNC_TOKEN || github.token }}
           PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
           DEVELOP: ${{ inputs.develop }}

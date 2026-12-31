@@ -110,12 +110,19 @@ def main():
         if output(ROOT,"rev-parse",prior["commit"]+"^{tree}") != prior["tree"]:
             raise RuntimeError("recorded upstream tree changed")
         git(ROOT,"merge-base","--is-ancestor",prior["commit"],base)
+        mirror = api("repos/"+FORK+"/git/ref/heads/upstream-mirror")["object"]["sha"]
+        git(ROOT,"fetch","--no-tags","https://github.com/"+FORK+".git","refs/heads/upstream-mirror")
+        if output(ROOT,"rev-parse","FETCH_HEAD") != mirror:
+            raise RuntimeError("mirror moved during fetch")
+        git(ROOT,"merge-base","--is-ancestor",prior["commit"],mirror)
+        receipt["mirror"]=mirror
         branch = "develop" if args.develop else "stable"
         git(ROOT,"fetch","--no-tags","https://github.com/"+UPSTREAM+".git","refs/heads/"+branch)
         upstream = output(ROOT,"rev-parse","FETCH_HEAD")
         receipt.update(base=base,upstream=upstream,branch=branch)
         if not args.develop:
             git(ROOT,"merge-base","--is-ancestor",prior["commit"],upstream)
+            git(ROOT,"merge-base","--is-ancestor",mirror,upstream)
         if upstream == prior["commit"]:
             receipt["status"]="UP_TO_DATE"
             return
@@ -180,6 +187,18 @@ def main():
                     raise RuntimeError("strict required CI unverified")
                 if not api("repos/"+FORK+"/branches/main/protection/enforce_admins").get("enabled"):
                     raise RuntimeError("administrator enforcement unverified")
+                # The independent workflow token advances the mirror without firing upstream workflows.
+                mirror_token = os.environ.get("CP_MIRROR_TOKEN","")
+                if not mirror_token or mirror_token == os.environ.get("GH_TOKEN"):
+                    raise RuntimeError("separate mirror and PR tokens required")
+                if api("repos/"+FORK+"/git/ref/heads/upstream-mirror")["object"]["sha"] != mirror:
+                    raise RuntimeError("mirror moved; re-run")
+                if upstream != mirror:
+                    env = dict(os.environ, GH_TOKEN=mirror_token)
+                    subprocess.run(["git","-c","credential.helper=!gh auth git-credential","push","https://github.com/"+FORK+".git",upstream+":refs/heads/upstream-mirror"],cwd=ROOT,env=env,check=True,capture_output=True,text=True)
+                    if api("repos/"+FORK+"/git/ref/heads/upstream-mirror")["object"]["sha"] != upstream:
+                        raise RuntimeError("mirror publication not verified")
+                    receipt["remote_actions"].append("upstream-mirror advanced")
                 name="sync/stable-"+upstream[:12]+"-"+base[:12]
                 existing=json.loads(run(ROOT,"gh","pr","list","--repo",FORK,"--head",name,"--state","all","--json","number,state,headRefOid").stdout)
                 if existing:

@@ -142,6 +142,7 @@ internal class PatchManager
     /// <param name="updateType">The context update type.</param>
     public void UpdateContext(IGameContentHelper contentHelper, IInvariantSet globalChangedTokens, ContextUpdateType updateType)
     {
+        using var conditionScope = Performance.NativeConditionMatch.Enter();
         bool verbose = this.Monitor.IsVerbose;
 
         if (verbose)
@@ -809,20 +810,7 @@ internal class PatchManager
     /// <param name="modContext">The token context for the mod which owns the patch.</param>
     private IInvariantSet ResolveTokensUsed(IInvariantSet rawTokens, ModTokenContext modContext)
     {
-        MutableInvariantSet resolvedTokens = [];
-
-        foreach (string rawToken in rawTokens)
-        {
-            // resolve token alias
-            string resolved = modContext.ResolveAlias(rawToken);
-            resolvedTokens.Add(resolved);
-
-            // get indirect tokens
-            foreach (string token in modContext.GetTokensWhichAffect(resolved))
-                resolvedTokens.Add(token);
-        }
-
-        return resolvedTokens.GetImmutable();
+        return modContext.ResolveDependencies(rawTokens);
     }
 
     /// <summary>Get an entry from <see cref="PatchesByCurrentTarget"/>, adding it if needed.</summary>

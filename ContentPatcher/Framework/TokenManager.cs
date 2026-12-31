@@ -121,6 +121,7 @@ internal class TokenManager : IContext
     /// <param name="changedGlobalTokens">The global tokens which changed value.</param>
     public void UpdateContext(out IInvariantSet changedGlobalTokens)
     {
+        using var conditionScope = Performance.NativeConditionMatch.Enter();
         this.UpdateTick++;
 
         // update tokens
