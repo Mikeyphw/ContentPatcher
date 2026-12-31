@@ -22,6 +22,16 @@
     <ProjectReference Include="..\ContentPatcher\ContentPatcher.csproj" />
   </ItemGroup>
 
+  <!-- Only the trusted test lane links the exact audited consumer source. -->
+  <PropertyGroup Condition="'$(CpConsumerSource)' != ''">
+    <DefineConstants>$(DefineConstants);CP_CONSUMER_QUALIFICATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CpConsumerSource)' != ''">
+    <Compile Include="$(CpConsumerSource)" Link="Interop/CpNativeOwnership.cs" />
+    <Using Include="System" />
+    <Using Include="System.Linq" />
+  </ItemGroup>
+
   <ItemGroup>
     <Service Include="{82A7F48D-3B50-4B1E-B82E-3ADA8210C358}" />
   </ItemGroup>

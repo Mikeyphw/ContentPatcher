@@ -27,6 +27,19 @@ jobs:
           ref: 0141355fecb8536715ecff22f99374b5e632cbed
           path: .cp-build-references
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Mikeyphw/Cinderbox-Companion
+          ref: 82f6ad226e023fd9d3d530d7424682228d324437
+          path: .cp-consumer-source
+          sparse-checkout: bridge/CinderboxPerformance/CpNativeOwnership.cs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify pinned consumer source
+        shell: bash
+        run: |
+          test "$(git -C .cp-consumer-source rev-parse HEAD)" = 82f6ad226e023fd9d3d530d7424682228d324437
+          test -f .cp-consumer-source/bridge/CinderboxPerformance/CpNativeOwnership.cs
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
@@ -35,9 +48,9 @@ jobs:
       - name: Sync policy regression tests
         run: python -m unittest discover -s cp-fork -p 'test_*.py'
       - name: Build only Content Patcher and tests
-        run: dotnet build Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false
+        run: dotnet build Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:CpConsumerSource="${{ github.workspace }}/.cp-consumer-source/bridge/CinderboxPerformance/CpNativeOwnership.cs" -p:EnableModDeploy=false -p:EnableModZip=false
       - name: Run reference-safe managed regression tests
-        run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release --no-build -p:GamePath="${{ github.workspace }}/.cp-build-references" --filter "TestCategory!=RequiresGameRuntime" --logger "trx;LogFileName=cp-tests.trx"
+        run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release --no-build -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:CpConsumerSource="${{ github.workspace }}/.cp-consumer-source/bridge/CinderboxPerformance/CpNativeOwnership.cs" --filter "TestCategory!=RequiresGameRuntime" --logger "trx;LogFileName=cp-tests.trx"
       - name: Verify actual native regression execution
         run: python cp-fork/verify_tests.py Tests.Mods/TestResults/cp-tests.trx --public-reference
       - uses: actions/upload-artifact@v4

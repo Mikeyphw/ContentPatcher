@@ -1,22 +1,74 @@
-name: CP release candidate
+name: CP qualified prerelease
 on:
+  workflow_run:
+    workflows: ["CP qualification", "CP trusted game-reference qualification"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: cp-qualified-release-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
 jobs:
-  package:
-    if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
+  gate:
+    if: >-
+      github.repository == 'Mikeyphw/ContentPatcher' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+        github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+      sha: ${{ steps.gate.outputs.sha }}
+      public_run: ${{ steps.gate.outputs.public_run }}
+      trusted_run: ${{ steps.gate.outputs.trusted_run }}
     steps:
-      - name: Require trusted private qualification for this exact commit
+      - name: Require both successful qualifications on the current main commit
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        shell: bash
         run: |
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cp-private-qualification.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=10" --jq '.total_count')
-          test "$count" -gt 0
+          set -euo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$CANDIDATE_SHA" ]]; then
+            echo "Superseded or non-main commit; no release."
+            exit 0
+          fi
+          qualified_run() {
+            local workflow="$1" job="$2" run
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$CANDIDATE_SHA&branch=main&per_page=100" --jq '[.workflow_runs[] | select(.head_branch=="main" and (.event=="push" or .event=="workflow_dispatch"))] | sort_by(.created_at) | last | select(.status=="completed" and .conclusion=="success") | .id // empty')
+            [[ "$run" =~ ^[0-9]+$ ]] || return 1
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq ".jobs | any(.name == \"$job\" and .conclusion == \"success\")" | grep -qx true || return 1
+            printf '%s\n' "$run"
+          }
+          if ! public=$(qualified_run cp-ci.yml 'CP required CI') || ! trusted=$(qualified_run cp-private-qualification.yml trusted); then
+            echo "Waiting for both exact-commit qualifications."
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+            exit 0
+          fi
+          {
+            echo "ready=true"
+            echo "sha=$CANDIDATE_SHA"
+            echo "public_run=$public"
+            echo "trusted_run=$trusted"
+          } >> "$GITHUB_OUTPUT"
+  package:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -29,17 +81,28 @@ jobs:
           dotnet-version: |
             6.0.x
             10.0.x
-      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false --filter "TestCategory!=RequiresGameRuntime" --logger "trx;LogFileName=cp-release-tests.trx"
-      - name: Verify actual native regression execution
-        run: python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-release-tests.trx --public-reference
-      - name: Build fork candidate
+      - name: Re-run reference-safe regression tests in the clean packaging job
+        run: |
+          python3 -m unittest discover -s cp-fork -p 'test_*.py'
+          dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false --filter "TestCategory!=RequiresGameRuntime" --logger "trx;LogFileName=cp-release-tests.trx"
+          python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-release-tests.trx --public-reference
+      - name: Build and fingerprint exact candidate
+        id: build
+        env:
+          SOURCE_SHA: ${{ needs.gate.outputs.sha }}
+          PUBLIC_RUN: ${{ needs.gate.outputs.public_run }}
+          TRUSTED_RUN: ${{ needs.gate.outputs.trusted_run }}
         shell: bash
         run: |
-          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("ContentPatcher/ContentPatcher.csproj").findtext(".//Version"))')
-          dotnet build ContentPatcher/ContentPatcher.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=true -p:Version="$version-cp.1"
-      - name: Verify and fingerprint release candidate
-        run: |
-          python3 cp-fork/package.py _releases
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          upstream=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("ContentPatcher/ContentPatcher.csproj").findtext(".//Version"))')
+          [[ "$upstream" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="$upstream-cp.7.$(git show -s --format=%ct HEAD).g${SOURCE_SHA:0:12}"
+          rm -rf _releases
+          dotnet build ContentPatcher/ContentPatcher.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=true -p:Version="$version"
+          python3 cp-fork/package.py _releases --version "$version" --commit "$SOURCE_SHA" --public-run "$PUBLIC_RUN" --trusted-run "$TRUSTED_RUN"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: ContentPatcher-release-candidate
@@ -47,3 +110,59 @@ jobs:
             _releases/*.zip
             _releases/cp-receipt.json
           if-no-files-found: error
+  publish:
+    needs: [gate, package]
+    if: needs.gate.outputs.ready == 'true' && needs.package.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ContentPatcher-release-candidate
+          path: candidate
+      # No source checkout, private credentials, or execution of candidate files
+      # in the release writer. Publication never overwrites existing assets/tags.
+      - name: Publish immutable hosted-qualified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.gate.outputs.sha }}
+          VERSION: ${{ needs.package.outputs.version }}
+          PUBLIC_RUN: ${{ needs.gate.outputs.public_run }}
+          TRUSTED_RUN: ${{ needs.gate.outputs.trusted_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-cp\.7\.[0-9]+\.g[0-9a-f]{12}$ ]]
+          file="ContentPatcher-$VERSION.zip"
+          tag="v$VERSION"
+          verify() {
+            local dir="$1"
+            jq -e --arg sha "$SOURCE_SHA" --arg version "$VERSION" --arg file "$file" \
+              '.schema==2 and .repository=="Mikeyphw/ContentPatcher" and .commit==$sha and .version==$version and .file==$file and .native_hook_protocol==1 and .device_qualified==false and (.sha256|test("^[0-9a-f]{64}$"))' "$dir/cp-receipt.json" >/dev/null
+            test "$(sha256sum "$dir/$file" | cut -d ' ' -f 1)" = "$(jq -r .sha256 "$dir/cp-receipt.json")"
+          }
+          verify candidate
+          jq -e --argjson pub "$PUBLIC_RUN" --argjson trusted "$TRUSTED_RUN" '.qualifications.public==$pub and .qualifications.trusted==$trusted' candidate/cp-receipt.json >/dev/null
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" != "$SOURCE_SHA" ]]; then
+            echo "Newer main commit exists; do not publish superseded build."
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE_SHA"
+            mkdir existing
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$file" --pattern cp-receipt.json --dir existing
+            verify existing
+            echo "Exact prerelease already published; assets unchanged."
+            exit 0
+          fi
+          # A dangling/preexisting tag is not silently adopted.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Unexpected existing tag; manual investigation required."; exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease \
+            --title "Content Patcher $VERSION (hosted-qualified)" \
+            --notes "Exact source $SOURCE_SHA. Public CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$PUBLIC_RUN. Trusted game-reference qualification: https://github.com/$GITHUB_REPOSITORY/actions/runs/$TRUSTED_RUN. Native hook protocol v1; use Cinderbox Performance alpha.14 or a compatible consumer. Android gameplay and speed qualification pending. No private reference assemblies are included." \
+            "candidate/$file" candidate/cp-receipt.json
