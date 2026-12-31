@@ -75,6 +75,7 @@ internal class RawContentPack
     public bool TryReloadContent([NotNullWhen(false)] out string? error)
     {
         Performance.CpuImageCache.Reset();
+        Performance.IncludeConstructionCache.Reset();
         const string filename = "content.json";
 
         // load raw file

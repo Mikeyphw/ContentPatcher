@@ -13,6 +13,9 @@ internal class ModConfig
     /// <summary>Whether to enable debug features.</summary>
     public bool EnableDebugFeatures { get; set; }
 
+    /// <summary>Replay qualified native Include construction plans. Disable to compare against the native loader.</summary>
+    public bool EnableCompiledIncludeConstruction { get; set; } = true;
+
     /// <summary>Opt in to reusing byte-verified CPU-only PNG source images. Disable if another mod intercepts raw image loads.</summary>
     public bool EnableExperimentalCpuImageCache { get; set; }
 
