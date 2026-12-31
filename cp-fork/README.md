@@ -45,5 +45,15 @@ Edit grouping memoization verifies the exact ordered live selection by reference
 
 `EnableCompiledAssetDispatch` defaults to true and restores pre-F04 dispatch on false. Capability flags and process-wide plan/group hit/build and delegate-build counters are exposed through NativePerformanceCapabilities. External Harmony consumers must negotiate ownership; F04 doesn't disable them. Private native runtime tests exercise real patch readiness/locale fields; neither hosted tests nor cache counters establish physical Android speedups.
 
+## CP-F05 image, data and map patch execution
+
+Data model editors share bounded immutable reflection member maps (estimated 4 MiB, 512 types, 512 members per type), not live values or editor instances. Static exact literal entry keys can reuse native ordered case-insensitive field grouping within their own patch (512 fields maximum); legacy FromFile replacement clears the grouping and dynamic keys use native grouping. Values, conversion, JSON population and warnings remain native.
+
+A native map tile-edit pass can reuse positive layer/tilesheet lookups (128 each, scoped to the exact map and synchronous pass; no persistent map objects or negative results). Tile edits and warnings retain their original order. Source bounds reuse the native layer extent; zero-layer errors retain the native Max path. Warp validation avoids temporary arrays on the success path, retaining original field count, culture-sensitive integer parsing, Unicode/whitespace validation and error messages.
+
+When the separately opt-in byte-verified CPU PNG cache hits, a private read lease can materialize only the requested valid source rectangle for a native SMAPI image editor, rebase its source coordinates, and leave the original cached buffer untouched. Other editors, invalid/whole-image regions, and previously accessed mutable lease buffers use full defensive copies. Cache misses and GPU textures retain native handling; no destination images are cached. Existing byte hashing, cache bounds and PyTK exclusion remain.
+
+`EnableOptimizedPatchBodies` defaults to true; disabling it restores pre-F05 patch-body behavior. Capability flags and counters identify metadata reuse, grouping, scoped map lookups and avoided pixel copies. The CPU cache itself remains disabled by default. Physical Android speed and output parity must be qualified separately.
+
 ## Next qualification
 Compare baseline and fork with exact same content packs, save, language and config. Capture patch order, token readiness, asset invalidation, resulting data/map/image hashes and diagnostics. Measure cold/warm loads and day transitions independently, including memory and GC; do not infer device speedups from hosted tests.

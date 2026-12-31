@@ -42,6 +42,8 @@ internal class EditDataPatch : Patch
 
     /// <summary>The data fields to edit.</summary>
     private EditDataPatchField[] Fields;
+    private EditDataPatchField[]? GroupedFieldsSource;
+    private IGrouping<string, EditDataPatchField>[]? GroupedFields;
 
     /// <summary>The records to reorder, if the target is a list asset.</summary>
     private EditDataPatchMoveRecord[] MoveRecords;
@@ -155,6 +157,8 @@ internal class EditDataPatch : Patch
             // reload data
             this.Records = [];
             this.Fields = [];
+            this.GroupedFieldsSource = null;
+            this.GroupedFields = null;
             this.MoveRecords = [];
             if (this.IsReady)
             {
@@ -412,9 +416,24 @@ internal class EditDataPatch : Patch
     /// <param name="editor">The asset editor to apply.</param>
     /// <param name="fieldDelimiter">The field delimiter for the data asset's string values, if applicable.</param>
     /// <param name="onWarning">A callback to invoke before logging a warning message. The warning message is still logged after calling it.</param>
+    private IEnumerable<IGrouping<string, EditDataPatchField>> GetFieldGroups()
+    {
+        if (!Performance.PatchBodyOptimization.Enabled)
+            return this.Fields.GroupByIgnoreCase(p => p.EntryKey.Value!);
+        if (ReferenceEquals(this.GroupedFieldsSource, this.Fields) && this.GroupedFields != null)
+        {
+            Performance.PatchBodyOptimization.GroupHit();
+            return this.GroupedFields;
+        }
+        if (!Performance.PatchBodyOptimization.CanGroupFields(this.Fields))
+            return this.Fields.GroupByIgnoreCase(p => p.EntryKey.Value!);
+        this.GroupedFieldsSource = this.Fields;
+        return this.GroupedFields = this.Fields.GroupByIgnoreCase(p => p.EntryKey.Value!).ToArray();
+    }
+
     private void ApplyFields(IKeyValueEditor editor, char fieldDelimiter, Action<string, IMonitor>? onWarning)
     {
-        foreach (IGrouping<string, EditDataPatchField> recordGroup in this.Fields.GroupByIgnoreCase(p => p.EntryKey.Value!))
+        foreach (IGrouping<string, EditDataPatchField> recordGroup in this.GetFieldGroups())
         {
             // get entry info
             object key = editor.ParseKey(recordGroup.Key);

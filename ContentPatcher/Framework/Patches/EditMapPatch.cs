@@ -158,12 +158,16 @@ internal class EditMapPatch : Patch
         // patch map tiles
         if (this.AppliesTilePatches)
         {
+            using var lookupScope = Performance.MapTileLookup.Enter(target);
             int i = 0;
             foreach (EditMapPatchTile tilePatch in this.MapTiles)
             {
                 i++;
                 if (!this.TryApplyTile(target, tilePatch, out string? error))
+                {
                     this.WarnForPatch($"{nameof(PatchConfig.MapTiles)} > entry {i} couldn't be applied: {error}");
+                    Performance.MapTileLookup.ClearCurrent(target);
+                }
             }
         }
 
@@ -237,7 +241,9 @@ internal class EditMapPatch : Patch
         // validate area values
         string sourceAreaLabel = this.FromArea != null ? $"{nameof(this.FromArea)}" : "source map";
         string targetAreaLabel = this.ToArea != null ? $"{nameof(this.ToArea)}" : "target map";
-        Point sourceMapSize = new(source.Layers.Max(p => p.LayerWidth), source.Layers.Max(p => p.LayerHeight));
+        Point sourceMapSize = Performance.PatchBodyOptimization.Enabled && source.Layers.Any()
+            ? new(mapBounds.Width, mapBounds.Height)
+            : new(source.Layers.Max(p => p.LayerWidth), source.Layers.Max(p => p.LayerHeight));
 
         if (!this.TryValidateArea(sourceArea, sourceMapSize, "source", out error))
             return this.Fail(error, out error);
@@ -267,7 +273,7 @@ internal class EditMapPatch : Patch
         bool hasEdits = setIndex != null || setTilesheetId != null || setProperties.Count > 0;
 
         // get layer
-        Layer? layer = map.GetLayer(layerName);
+        Layer? layer = Performance.MapTileLookup.GetLayer(map, layerName);
         if (layer == null)
             return this.Fail($"{nameof(PatchMapTileConfig.Layer)} specifies a '{layerName}' layer which doesn't exist.", out error);
 
@@ -275,7 +281,7 @@ internal class EditMapPatch : Patch
         TileSheet? setTilesheet = null;
         if (setTilesheetId != null)
         {
-            setTilesheet = map.GetTileSheet(setTilesheetId);
+            setTilesheet = Performance.MapTileLookup.GetTileSheet(map, setTilesheetId);
             if (setTilesheet == null)
                 return this.Fail($"{nameof(PatchMapTileConfig.SetTilesheet)} specifies a '{setTilesheetId}' tilesheet which doesn't exist.", out error);
         }
@@ -356,6 +362,9 @@ internal class EditMapPatch : Patch
     /// <param name="error">The error indicating why it's invalid, if applicable.</param>
     private bool ValidateWarp([NotNullWhen(true)] string? warp, [NotNullWhen(false)] out string? error)
     {
+        if (Performance.PatchBodyOptimization.Enabled)
+            return Performance.PatchBodyOptimization.ValidateWarp(warp, out error);
+
         // handle null
         if (warp == null)
             return this.Fail("warp cannot be null", out error);

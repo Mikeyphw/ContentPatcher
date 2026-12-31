@@ -34,11 +34,17 @@ REQUIRED = {
     "AssetEditGroupingRebuildsAfterSelectionChangeAndRejectsExternalOrder",
     "AssetTargetCacheRemovalDropsOldMembership",
     "NativeAssetPlanUsesActualPatchReadinessAndLocale",
+    "RegionCopyMatchesOriginalRowsAndNeverSharesStorage",
+    "SpanWarpValidationMatchesNativeErrorsAndWhitespace",
+    "LiteralFieldGroupQualificationRejectsOversizeAndRetainsNativeCase",
+    "ModelMetadataReuseNeverSharesLiveModelData",
+    "WarmPixelLeaseCropsAndPreservesMutatedFullCopy",
+    "MapLookupScopesDoNotCrossMapsOrNestedPasses",
 }
 
 # Only these explicitly runtime-dependent native fixtures are excluded in public PR CI.
 if len(sys.argv) == 3 and sys.argv[2] == "--public-reference":
-    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson", "CompiledContextReplaysDependentValuesInNativeOrder", "NativeAssetPlanUsesActualPatchReadinessAndLocale"}
+    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson", "CompiledContextReplaysDependentValuesInNativeOrder", "NativeAssetPlanUsesActualPatchReadinessAndLocale", "ModelMetadataReuseNeverSharesLiveModelData", "WarmPixelLeaseCropsAndPreservesMutatedFullCopy", "MapLookupScopesDoNotCrossMapsOrNestedPasses"}
 elif len(sys.argv) != 2:
     raise SystemExit("Usage: verify_tests.py REPORT [--public-reference]")
 
