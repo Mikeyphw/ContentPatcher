@@ -9,13 +9,15 @@ public static class NativePerformanceCapabilities
 
     public static string[] GetCapabilities() =>
     [
-        "include-descendant-index-v1", "include-header-plan-v1", "lexical-template-v1",
+        "include-descendant-index-v1", "include-header-plan-v1", "include-construction-tape-v1", "lexical-template-v1",
         "native-condition-match-v1", "qualified-time-condition-memo-v1", "immutable-context-skip-v1",
         "resolved-dependency-memo-v1", "constant-value-cache-v1", "asset-request-early-exit-v1"
     ];
 
+    public static bool IncludeConstructionEnabled => IncludeConstructionCache.Enabled;
+
     public static bool CpuImageCacheEnabled => CpuImageCache.Enabled;
 
     public static string GetCacheDiagnostics() =>
-        $"lexical={LexicalTemplateCache.Stats()}; include={IncludeHeaderPlans.Stats()}; time={NormalizedConditionCache.Stats()}; constants={ConstantValueCache.Stats()}; image={CpuImageCache.Stats()}";
+        $"lexical={LexicalTemplateCache.Stats()}; include={IncludeHeaderPlans.Stats()}; construction={IncludeConstructionCache.Stats()}; time={NormalizedConditionCache.Stats()}; constants={ConstantValueCache.Stats()}; image={CpuImageCache.Stats()}";
 }

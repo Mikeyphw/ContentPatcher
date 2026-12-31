@@ -15,11 +15,17 @@ REQUIRED = {
     "ConstantSetsPreserveExactCaseAndReuse",
     "QualifiedTimeNormalizationPreservesNativeResults",
     "CpuImageCopiesNeverSharePixels",
+    "ConstructorIdentityPreservesOrderLocaleAndDynamicBoundaries",
+    "ConstructorIdentityDeclinesOversizeWithoutPoisoningSibling",
+    "ConstructorCommonRecipeRebasesAndIsolatesLiveLocals",
+    "ConstructorTapeCacheCanReplaceAndRemoveWithoutRetainingWeight",
+    "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers",
+    "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson",
 }
 
 # Only these explicitly runtime-dependent native fixtures are excluded in public PR CI.
 if len(sys.argv) == 3 and sys.argv[2] == "--public-reference":
-    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels"}
+    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson"}
 elif len(sys.argv) != 2:
     raise SystemExit("Usage: verify_tests.py REPORT [--public-reference]")
 

@@ -35,6 +35,14 @@ internal class AggregateMigration : IRuntimeMigration
     /// <inheritdoc />
     public ISemanticVersion Version { get; }
 
+    /// <summary>Qualified 2.x migrations only validate literal lower-level input; patch-list migration still runs every time.</summary>
+    internal bool CanCompileLiteralConstruction => this.GetType() == typeof(AggregateMigration) && this.Version.MajorVersion >= 2
+        && this.Migrations.All(m => m.GetType() == typeof(EmptyMigration)
+            || m.GetType() == typeof(Migration_2_1) || m.GetType() == typeof(Migration_2_2)
+            || m.GetType() == typeof(Migration_2_4) || m.GetType() == typeof(Migration_2_5)
+            || m.GetType() == typeof(Migration_2_6) || m.GetType() == typeof(Migration_2_7)
+            || m.GetType() == typeof(Migration_2_9));
+
     /// <inheritdoc />
     public string[] MigrationWarnings { get; }
 

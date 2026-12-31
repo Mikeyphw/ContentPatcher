@@ -32,14 +32,20 @@ internal sealed class AdaptiveCache<TKey, TValue>(long budget, int initialCapaci
         }
     }
 
-    public void Put(TKey key, TValue value, long weight)
+    public void Put(TKey key, TValue value, long weight, bool replace = false)
     {
         if (weight <= 0 || weight > budget)
             return;
         lock (this.Gate)
         {
-            if (this.Entries.ContainsKey(key))
-                return;
+            if (this.Entries.TryGetValue(key, out Entry? previous))
+            {
+                if (!replace)
+                    return;
+                this.Weight -= previous.Weight;
+                this.Recency.Remove(previous.Node);
+                this.Entries.Remove(key);
+            }
             if (this.Entries.Count >= this.Capacity && this.Capacity < maximumCapacity && this.Weight <= budget - weight)
             {
                 this.Capacity = Math.Min(maximumCapacity, this.Capacity * 2);
@@ -63,6 +69,18 @@ internal sealed class AdaptiveCache<TKey, TValue>(long budget, int initialCapaci
     {
         lock (this.Gate)
             return (this.Entries.Count, this.Capacity, this.Weight, this.Hits, this.Misses, this.Stores, this.Evictions, this.Growths);
+    }
+
+    public void Remove(TKey key)
+    {
+        lock (this.Gate)
+        {
+            if (this.Entries.Remove(key, out Entry? entry))
+            {
+                this.Weight -= entry.Weight;
+                this.Recency.Remove(entry.Node);
+            }
+        }
     }
 
     public void Clear()
