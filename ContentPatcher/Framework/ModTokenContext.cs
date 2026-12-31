@@ -50,6 +50,11 @@ internal class ModTokenContext : IContext
     /// <summary>Whether any tokens haven't received a context update yet.</summary>
     private bool HasNewTokens;
 
+    // Recomputed only when local registration changes; unknown or derived providers retain native updates.
+    private bool AllLocalTokensNativeImmutable = true;
+
+    private readonly Performance.ResolvedDependencyMemo DependencyMemo = new();
+
 
     /*********
     ** Accessors
@@ -79,6 +84,7 @@ internal class ModTokenContext : IContext
     /// <param name="token">The config token to add.</param>
     public void AddLocalToken(IToken token)
     {
+        using var dependencyMutation = this.DependencyMemo.BeginMutation();
         if (token.Scope != this.Scope)
             throw new InvalidOperationException($"Can't register the '{token.Name}' mod token because its scope '{token.Scope}' doesn't match this mod scope '{this.Scope}.");
         if (token.Name.Contains(InternalConstants.PositionalInputArgSeparator))
@@ -89,6 +95,7 @@ internal class ModTokenContext : IContext
             throw new InvalidOperationException($"The '{token.Name}' token is already registered.");
 
         this.LocalContext.Save(token);
+        this.AllLocalTokensNativeImmutable &= token is Token native && native.HasNativeImmutableProvider;
         this.HasNewTokens = true;
     }
 
@@ -96,7 +103,9 @@ internal class ModTokenContext : IContext
     /// <param name="name">The config token to remove.</param>
     public void RemoveLocalToken(string name)
     {
+        using var dependencyMutation = this.DependencyMemo.BeginMutation();
         this.LocalContext.Remove(name);
+        this.AllLocalTokensNativeImmutable = this.LocalContext.Tokens.Values.All(token => token is Token native && native.HasNativeImmutableProvider);
         this.HasNewTokens = true; // update dynamic tokens
     }
 
@@ -106,6 +115,7 @@ internal class ModTokenContext : IContext
     /// <param name="conditions">The conditions that must match to set this value.</param>
     public void AddDynamicToken(string name, IManagedTokenString rawValue, Condition[] conditions)
     {
+        using var dependencyMutation = this.DependencyMemo.BeginMutation();
         // validate
         if (this.ParentContext.Contains(name, enforceContext: false))
             throw new InvalidOperationException($"Can't register a '{name}' token because there's a global token with that name.");
@@ -182,6 +192,7 @@ internal class ModTokenContext : IContext
     /// <param name="actual">The token name to reference.</param>
     public void AddAliasTokenName(string alias, string actual)
     {
+        using var dependencyMutation = this.DependencyMemo.BeginMutation();
         this.AliasTokenNames.Add(alias, actual);
         this.HasNewTokens = true; // update dynamic tokens
     }
@@ -198,6 +209,10 @@ internal class ModTokenContext : IContext
     /// <param name="globalChangedTokens">The global token values which changed.</param>
     public void UpdateContext(IInvariantSet globalChangedTokens)
     {
+        if (!this.HasNewTokens && this.AllLocalTokensNativeImmutable
+            && (this.DynamicTokens.Count == 0 || !globalChangedTokens.Any(this.DynamicTokenDependents.ContainsKey)))
+            return;
+
         bool resetDynamicTokens = this.HasNewTokens;
         MutableInvariantSet? updateDynamicTokens = null;
 
@@ -288,6 +303,24 @@ internal class ModTokenContext : IContext
         return this.DynamicTokenDependencies.TryGetValue(token, out MutableInvariantSet? tokens)
             ? tokens.GetImmutable()
             : InvariantSet.Empty;
+    }
+
+    /// <summary>Resolve aliases and indirect dependencies in native enumeration order.</summary>
+    internal IInvariantSet ResolveDependencies(IInvariantSet rawTokens)
+    {
+        if (this.DependencyMemo.TryGet(rawTokens, out var key, out IInvariantSet? result))
+            return result!;
+        MutableInvariantSet resolvedTokens = [];
+        foreach (string rawToken in rawTokens)
+        {
+            string resolved = this.ResolveAlias(rawToken);
+            resolvedTokens.Add(resolved);
+            foreach (string token in this.GetTokensWhichAffect(resolved))
+                resolvedTokens.Add(token);
+        }
+        result = resolvedTokens.GetImmutable();
+        this.DependencyMemo.Put(key, result);
+        return result;
     }
 
     /****

@@ -17,6 +17,9 @@ internal class Condition : IContextual
     /// <summary>Diagnostic info about the instance.</summary>
     private readonly ContextualState State = new();
 
+    // Literal, unnormalized values are immutable even across unready contexts.
+    private readonly IInvariantSet? LiteralValues;
+
 
     /*********
     ** Accessors
@@ -68,6 +71,8 @@ internal class Condition : IContextual
         this.CurrentValues = this.Values.IsReady
             ? this.Values.SplitValuesUnique()
             : InvariantSets.Empty;
+        if (values.GetType() == typeof(LiteralString))
+            this.LiteralValues = this.CurrentValues;
     }
 
     /// <summary>Get whether the condition is for a given condition type.</summary>
@@ -100,11 +105,12 @@ internal class Condition : IContextual
         // update values
         if (this.IsReady && token != null)
         {
-            this.CurrentValues = this.Values.SplitValuesUnique(token.NormalizeValue);
+            var normalize = token.NormalizeValue;
+            this.CurrentValues = normalize == null && this.LiteralValues != null
+                ? this.LiteralValues
+                : this.Values.SplitValuesUnique(normalize);
 
-            this.IsMatch = token
-                .GetValues(this.Input)
-                .Any(value => this.CurrentValues.Contains(value));
+            this.IsMatch = Performance.NativeConditionMatch.Matches(token.GetValues(this.Input), this.CurrentValues);
         }
         else
         {
