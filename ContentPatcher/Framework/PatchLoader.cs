@@ -129,7 +129,8 @@ internal class PatchLoader
     /// <param name="parentPatch">The parent patch for which to unload descendants.</param>
     public void UnloadPatchesLoadedBy(IPatch parentPatch)
     {
-        this.UnloadPatches(patch => this.IsDescendant(parent: parentPatch, child: patch));
+        foreach (IPatch patch in this.PatchManager.GetDescendants(parentPatch))
+            this.PatchManager.Remove(patch);
     }
 
     /// <summary>Unload patches loaded (directly or indirectly) by the given content pack.</summary>
@@ -1536,20 +1537,6 @@ internal class PatchLoader
         // looks OK
         error = null;
         return true;
-    }
-
-    /// <summary>Get whether a patch was loaded directly or indirectly by a parent patch.</summary>
-    /// <param name="parent">The parent patch.</param>
-    /// <param name="child">The child patch.</param>
-    private bool IsDescendant(IPatch parent, IPatch child)
-    {
-        for (IPatch? cur = child.ParentPatch; cur != null; cur = cur.ParentPatch)
-        {
-            if (object.ReferenceEquals(cur, parent))
-                return true;
-        }
-
-        return false;
     }
 
     /// <summary>Get a key which sorts conditions into the order they should be parsed.</summary>

@@ -50,6 +50,9 @@ internal class ModTokenContext : IContext
     /// <summary>Whether any tokens haven't received a context update yet.</summary>
     private bool HasNewTokens;
 
+    // Recomputed only when local registration changes; unknown or derived providers retain native updates.
+    private bool AllLocalTokensNativeImmutable = true;
+
 
     /*********
     ** Accessors
@@ -89,6 +92,7 @@ internal class ModTokenContext : IContext
             throw new InvalidOperationException($"The '{token.Name}' token is already registered.");
 
         this.LocalContext.Save(token);
+        this.AllLocalTokensNativeImmutable &= token is Token native && native.HasNativeImmutableProvider;
         this.HasNewTokens = true;
     }
 
@@ -97,6 +101,7 @@ internal class ModTokenContext : IContext
     public void RemoveLocalToken(string name)
     {
         this.LocalContext.Remove(name);
+        this.AllLocalTokensNativeImmutable = this.LocalContext.Tokens.Values.All(token => token is Token native && native.HasNativeImmutableProvider);
         this.HasNewTokens = true; // update dynamic tokens
     }
 
@@ -198,6 +203,10 @@ internal class ModTokenContext : IContext
     /// <param name="globalChangedTokens">The global token values which changed.</param>
     public void UpdateContext(IInvariantSet globalChangedTokens)
     {
+        if (!this.HasNewTokens && this.AllLocalTokensNativeImmutable
+            && (this.DynamicTokens.Count == 0 || !globalChangedTokens.Any(this.DynamicTokenDependents.ContainsKey)))
+            return;
+
         bool resetDynamicTokens = this.HasNewTokens;
         MutableInvariantSet? updateDynamicTokens = null;
 

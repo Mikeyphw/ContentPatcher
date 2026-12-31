@@ -49,6 +49,10 @@ internal class PatchManager
     /// <summary>The patches to apply.</summary>
     private readonly SortedSet<IPatch> Patches = new(PatchIndexComparer.Instance);
 
+    // Cache the native generic dispatch and maintain an ancestor index (including children registered before their parent).
+    private readonly Dictionary<Type, MethodInfo> AssetDispatch = [];
+    private readonly Performance.PatchAncestryIndex<IPatch> Ancestry = new(patch => patch.ParentPatch, PatchIndexComparer.Instance);
+
     /// <summary>The patches to apply, indexed by token.</summary>
     private readonly InvariantDictionary<HashSet<IPatch>> PatchesAffectedByToken = new();
 
@@ -106,6 +110,10 @@ internal class PatchManager
     /// <param name="ignoreLoadPatches">Whether to ignore any load patches for this asset.</param>
     public void OnAssetRequested(AssetRequestedEventArgs e, bool ignoreLoadPatches)
     {
+        // Keep pending Include work on the original path. An absent target cannot have a loader or editor.
+        if (this.PendingPatches.Count == 0 && !this.PatchesByCurrentTarget.ContainsKey(e.NameWithoutLocale))
+            return;
+
         LoadPatch[] loaders = !ignoreLoadPatches
             ? this.GetCurrentLoaders(e).ToArray()
             : [];
@@ -114,10 +122,15 @@ internal class PatchManager
 
         if (loaders.Any() || editors.Any())
         {
-            MethodInfo apply = this
-                .GetType()
-                .GetMethod(nameof(this.ApplyPatchesToAsset), BindingFlags.Instance | BindingFlags.NonPublic)!
-                .MakeGenericMethod(e.DataType);
+            if (!this.AssetDispatch.TryGetValue(e.DataType, out MethodInfo? apply))
+            {
+                apply = typeof(PatchManager)
+                    .GetMethod(nameof(this.ApplyPatchesToAsset), BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .MakeGenericMethod(e.DataType);
+                // Unusual externally supplied types should not grow this cache indefinitely.
+                if (this.AssetDispatch.Count < 128)
+                    this.AssetDispatch.Add(e.DataType, apply);
+            }
 
             apply.Invoke(this, [e, loaders, editors]);
         }
@@ -173,7 +186,7 @@ internal class PatchManager
 
         // reset queued patches
         // This needs to be done *before* we update patches, to avoid clearing patches added by Include patches
-        IPatch[] wasPending = this.PendingPatches.ToArray();
+        HashSet<IPatch> wasPending = new(this.PendingPatches, this.PendingPatches.Comparer);
         this.PendingPatches.Clear();
         this.AssetsWithRemovedPatches.Clear();
 
@@ -348,7 +361,8 @@ internal class PatchManager
         // add to patch list
         if (this.Monitor.IsVerbose)
             this.Monitor.Log($"      added {patch.Type} {patch.TargetAsset}.");
-        this.Patches.Add(patch);
+        if (this.Patches.Add(patch))
+            this.Ancestry.Add(patch);
         this.PendingPatches.Add(patch);
 
         // update indexes
@@ -364,6 +378,8 @@ internal class PatchManager
             this.Monitor.Log($"      removed {patch.Path}.");
         if (!this.Patches.Remove(patch))
             return;
+
+        this.Ancestry.Remove(patch);
 
         // mark asset to reload
         if (patch is { IsApplied: true, TargetAsset: not null })
@@ -385,6 +401,9 @@ internal class PatchManager
     {
         return this.Patches;
     }
+
+    /// <summary>Get registered descendants in the same order as the global patch set.</summary>
+    public IPatch[] GetDescendants(IPatch parent) => this.Ancestry.GetDescendants(parent);
 
     /// <summary>Get valid patches regardless of context.</summary>
     /// <param name="assetName">The asset name for which to find patches.</param>

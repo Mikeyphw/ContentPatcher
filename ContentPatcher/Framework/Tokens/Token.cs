@@ -30,6 +30,9 @@ internal class Token : IToken
     /// <inheritdoc />
     public bool IsMutable => this.Values.IsMutable;
 
+    /// <summary>Whether native update is a proven no-op, including immutable providers marked mutable for replacement.</summary>
+    internal bool HasNativeImmutableProvider => this.GetType() == typeof(Token) && this.Values.GetType() == typeof(ImmutableValueProvider);
+
     /// <inheritdoc />
     public bool IsDeterministicForInput => !this.Values.IsMutable || this.Values.IsDeterministicForInput;
 

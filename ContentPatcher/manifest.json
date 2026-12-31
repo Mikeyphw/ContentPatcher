@@ -6,5 +6,5 @@
     "Description": "Loads content packs which edit game data, images, and maps without changing the game files.",
     "UniqueID": "Pathoschild.ContentPatcher",
     "EntryDll": "ContentPatcher.dll",
-    "UpdateKeys": [ "Nexus:1915" ]
+    "UpdateKeys": [ "GitHub:Mikeyphw/ContentPatcher" ]
 }

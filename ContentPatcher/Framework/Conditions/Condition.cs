@@ -102,9 +102,7 @@ internal class Condition : IContextual
         {
             this.CurrentValues = this.Values.SplitValuesUnique(token.NormalizeValue);
 
-            this.IsMatch = token
-                .GetValues(this.Input)
-                .Any(value => this.CurrentValues.Contains(value));
+            this.IsMatch = Performance.NativeConditionMatch.Matches(token.GetValues(this.Input), this.CurrentValues);
         }
         else
         {
