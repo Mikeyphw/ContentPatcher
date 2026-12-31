@@ -235,9 +235,10 @@ internal partial class PatchLoader
     {
         // Keep the native per-live-patch parser for legacy data reloads. No parser is in the cached recipe.
         var parser = a.Parser; var required = a.RequiredMods; var path = a.Path;
-        return (IContext context, ConfigModels.PatchConfig raw, out List<EditDataPatchRecord> records, out List<EditDataPatchField> fields,
-            out List<EditDataPatchMoveRecord> moves, out List<IManagedTokenString> target, out string? error) =>
-            this.TryParseEditDataFields(raw, parser, required, path, out records, out fields, out moves, out target, out error);
+        bool Parse(IContext context, ConfigModels.PatchConfig raw, out List<EditDataPatchRecord> records, out List<EditDataPatchField> fields,
+            out List<EditDataPatchMoveRecord> moves, out List<IManagedTokenString> target, [NotNullWhen(false)] out string? error)
+            => this.TryParseEditDataFields(raw, parser, required, path, out records, out fields, out moves, out target, out error);
+        return Parse;
     }
 
     private static BodyRecipe CompileMap(LogPathBuilder path, AssetEditPriority priority, PatchMapMode mode, TokenRectangle? from, TokenRectangle? to,
