@@ -76,7 +76,8 @@ internal static class CpuImageCache
             using var stream = File.OpenRead(fullPath);
             if (stream.Length > 16L * 1024 * 1024)
                 return false;
-            hash = Convert.ToHexString(SHA256.HashData(stream));
+            using var sha = SHA256.Create();
+            hash = Convert.ToHexString(sha.ComputeHash(stream));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
