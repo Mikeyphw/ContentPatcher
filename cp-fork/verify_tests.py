@@ -27,11 +27,18 @@ REQUIRED = {
     "ContextSplitAndFormattingPreserveNativeValues",
     "ContextRevisionNotifiesOnRegistrationChanges",
     "CompiledContextReplaysDependentValuesInNativeOrder",
+    "AssetCandidatesPreserveNativeOrderAndRejectUnqualifiedTargets",
+    "AssetLoaderSelectionProbesOnlyReadyWildcardAndNeverCachesResult",
+    "AssetEditorSelectionRetainsLiveReadinessAndLocaleSemantics",
+    "AssetEditGroupingPreservesStablePriorityAndConsecutiveModRuns",
+    "AssetEditGroupingRebuildsAfterSelectionChangeAndRejectsExternalOrder",
+    "AssetTargetCacheRemovalDropsOldMembership",
+    "NativeAssetPlanUsesActualPatchReadinessAndLocale",
 }
 
 # Only these explicitly runtime-dependent native fixtures are excluded in public PR CI.
 if len(sys.argv) == 3 and sys.argv[2] == "--public-reference":
-    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson", "CompiledContextReplaysDependentValuesInNativeOrder"}
+    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson", "CompiledContextReplaysDependentValuesInNativeOrder", "NativeAssetPlanUsesActualPatchReadinessAndLocale"}
 elif len(sys.argv) != 2:
     raise SystemExit("Usage: verify_tests.py REPORT [--public-reference]")
 

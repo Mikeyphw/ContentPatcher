@@ -51,6 +51,8 @@ internal class PatchManager
 
     // Cache the native generic dispatch and maintain an ancestor index (including children registered before their parent).
     private readonly Dictionary<Type, MethodInfo> AssetDispatch = [];
+    private readonly Dictionary<Type, Action<AssetRequestedEventArgs, LoadPatch[], IPatch[]>?> CompiledAssetDispatch = [];
+    private readonly Performance.AdaptiveCache<IAssetName, Performance.TargetDispatchPlan> TargetDispatchPlans = new(8 * 1024 * 1024, 128, 2048);
     private readonly Performance.PatchAncestryIndex<IPatch> Ancestry = new(patch => patch.ParentPatch, PatchIndexComparer.Instance);
 
     /// <summary>The patches to apply, indexed by token.</summary>
@@ -112,17 +114,23 @@ internal class PatchManager
     public void OnAssetRequested(AssetRequestedEventArgs e, bool ignoreLoadPatches)
     {
         // Keep pending Include work on the original path. An absent target cannot have a loader or editor.
-        if (this.PendingPatches.Count == 0 && !this.PatchesByCurrentTarget.ContainsKey(e.NameWithoutLocale))
+        if (this.PendingPatches.Count == 0 && (!this.PatchesByCurrentTarget.TryGetValue(e.NameWithoutLocale, out var targetPatches)
+            || (Performance.AssetDispatchOptimization.Enabled && targetPatches.Count == 0)))
             return;
 
         LoadPatch[] loaders = !ignoreLoadPatches
-            ? this.GetCurrentLoaders(e).ToArray()
+            ? AsArray(this.GetCurrentLoaders(e))
             : [];
 
-        IPatch[] editors = this.GetCurrentEditors(e).ToArray();
+        IPatch[] editors = AsArray(this.GetCurrentEditors(e));
 
-        if (loaders.Any() || editors.Any())
+        if (loaders.Length > 0 || editors.Length > 0)
         {
+            if (Performance.AssetDispatchOptimization.Enabled && this.CompiledAssetDispatch.TryGetValue(e.DataType, out var dispatch) && dispatch != null)
+            {
+                InvokeCompiled(dispatch, e, loaders, editors);
+                return;
+            }
             if (!this.AssetDispatch.TryGetValue(e.DataType, out MethodInfo? apply))
             {
                 apply = typeof(PatchManager)
@@ -133,6 +141,26 @@ internal class PatchManager
                     this.AssetDispatch.Add(e.DataType, apply);
             }
 
+            if (Performance.AssetDispatchOptimization.Enabled && this.CompiledAssetDispatch.Count < 128 && !this.CompiledAssetDispatch.ContainsKey(e.DataType))
+            {
+                // Bind once. Runtimes which reject delegate creation retain reflection for this type.
+                Action<AssetRequestedEventArgs, LoadPatch[], IPatch[]>? compiled = null;
+                try
+                {
+                    compiled = (Action<AssetRequestedEventArgs, LoadPatch[], IPatch[]>)apply.CreateDelegate(typeof(Action<AssetRequestedEventArgs, LoadPatch[], IPatch[]>), this);
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or MemberAccessException)
+                {
+                    // No delegate was invoked, so falling back cannot duplicate registered callbacks.
+                }
+                this.CompiledAssetDispatch.Add(e.DataType, compiled);
+                if (compiled != null)
+                {
+                    Performance.AssetDispatchOptimization.DelegateBuilt();
+                    InvokeCompiled(compiled, e, loaders, editors);
+                    return;
+                }
+            }
             apply.Invoke(this, [e, loaders, editors]);
         }
     }
@@ -446,6 +474,13 @@ internal class PatchManager
         // localized form, it'll load the base form next.
         IAssetName assetName = request.Name;
         IAssetName baseAssetName = request.NameWithoutLocale;
+        if (this.GetTargetDispatchPlan(baseAssetName) is { } plan)
+        {
+            return Performance.AssetPatchSelection.SelectLoaders(plan.Loaders, assetName.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale,
+                () => !this.RawFileContentManager.DoesAssetExist<object>($"{baseAssetName}.fr-FR")
+                    || !this.RawFileContentManager.DoesAssetExist<object>($"{baseAssetName}"));
+        }
+
         bool skipLocalizedAssetByDefault =
             assetName.LocaleCode != null
             && (
@@ -474,6 +509,9 @@ internal class PatchManager
         if (patchType == null)
             return [];
 
+        if (this.GetTargetDispatchPlan(request.NameWithoutLocale) is { } plan)
+            return Performance.AssetPatchSelection.SelectEditors(plan.Plan.GetCandidates(patchType.Value), request.Name.LocaleCode, patch => patch.IsReady, patch => patch.TargetLocale);
+
         return this
             .GetPatches(request.NameWithoutLocale)
             .Where(patch =>
@@ -489,6 +527,49 @@ internal class PatchManager
     /*********
     ** Private methods
     *********/
+    private static void InvokeCompiled(Action<AssetRequestedEventArgs, LoadPatch[], IPatch[]> dispatch, AssetRequestedEventArgs request, LoadPatch[] loaders, IPatch[] editors)
+    {
+        try
+        {
+            dispatch(request, loaders, editors);
+        }
+        catch (Exception ex)
+        {
+            // Preserve the reflection path's exception boundary; never retry after a callback may have been registered.
+            throw new TargetInvocationException(ex);
+        }
+    }
+
+    private static T[] AsArray<T>(IEnumerable<T> values)
+    {
+        // Compiled selection owns a new result array; native/Harmony enumeration is still materialized normally.
+        return Performance.AssetDispatchOptimization.Enabled && values is T[] array ? array : values.ToArray();
+    }
+
+    private Performance.TargetDispatchPlan? GetTargetDispatchPlan(IAssetName assetName)
+    {
+        if (!Performance.AssetDispatchOptimization.Enabled
+            || !this.PatchesByCurrentTarget.TryGetValue(assetName, out var patches)
+            || patches.Count == 0 || patches.Count > Performance.AssetPatchPlan<IPatch>.MaximumPatches
+            || assetName.Name.Length > 512)
+            return null;
+
+        if (this.TargetDispatchPlans.TryGet(assetName, out var cached))
+        {
+            Performance.AssetDispatchOptimization.PlanHit();
+            return cached;
+        }
+
+        var plan = Performance.TargetDispatchPlan.TryBuild(patches);
+        if (plan != null)
+        {
+            // Account for structural arrays plus one retained grouping/selection per edit type.
+            this.TargetDispatchPlans.Put(assetName, plan, 1024 + 2L * assetName.Name.Length + 192L * patches.Count);
+            Performance.AssetDispatchOptimization.PlanBuilt();
+        }
+        return plan;
+    }
+
     /// <summary>Apply load and edit patches to an asset.</summary>
     /// <typeparam name="T">The asset type.</typeparam>
     /// <param name="e">The asset requested context.</param>
@@ -557,12 +638,15 @@ internal class PatchManager
         }
 
         // apply edit patches
-        if (editors.Any())
+        if (editors.Length > 0)
         {
-            List<List<IPatch>> editGroups = this.SortAndGroupEditPatches(editors);
-            foreach (List<IPatch> group in editGroups)
+            IPatch[][]? compiledGroups = null;
+            if (this.GetTargetDispatchPlan(assetName) is { } plan && this.GetEditType(e.DataType) is { } type)
+                compiledGroups = plan.Plan.TryGetGroups(type, editors, patch => patch.Priority, patch => patch.ContentPack.Manifest.UniqueID);
+            IEnumerable<IList<IPatch>> editGroups = compiledGroups is not null ? compiledGroups : this.SortAndGroupEditPatches(editors);
+            foreach (IList<IPatch> group in editGroups)
             {
-                List<IPatch> patches = group; // avoid capturing foreach variable in the deferred callback
+                IList<IPatch> patches = group; // avoid capturing foreach variable in the deferred callback
                 IPatch samplePatch = patches[0];
 
                 e.Edit(
@@ -784,10 +868,16 @@ internal class PatchManager
                     this.Monitor.Log($"[patch index: by target] {patch.Path}: {(prevTarget is not null ? $"{prevTarget} > " : "")}{patch.TargetAsset}");
 
                 if (!isNew && prevTarget is not null)
+                {
+                    this.TargetDispatchPlans.Remove(prevTarget);
                     this.PatchesByCurrentTarget[prevTarget].Remove(patch);
+                }
 
                 if (curTarget is not null)
+                {
+                    this.TargetDispatchPlans.Remove(curTarget);
                     this.GetPatchesByTarget(curTarget).Add(patch);
+                }
             }
 
             prevValues.Target = curTarget;
@@ -834,7 +924,10 @@ internal class PatchManager
             if (prevValues.Context is { } context && this.ContextDependencyIndex.Untrack(context, patch))
                 context.DependencyTopologyChanged -= this.OnDependencyTopologyChanged;
             if (prevValues.Target is not null)
+            {
+                this.TargetDispatchPlans.Remove(prevValues.Target);
                 this.PatchesByCurrentTarget[prevValues.Target].Remove(patch);
+            }
 
             foreach (string tokenName in prevValues.ResolvedTokens)
                 this.PatchesAffectedByToken[tokenName].Remove(patch);
