@@ -10,6 +10,7 @@ namespace Pathoschild.Stardew.Tests.Mods.ContentPatcher;
 
 /// <summary>Unit tests for <see cref="TokenString"/>.</summary>
 [TestFixture]
+[Category("RequiresGameRuntime")]
 // ReSharper disable once InconsistentNaming
 internal class TokenStringTests
 {

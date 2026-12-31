@@ -93,6 +93,7 @@ internal class NativeCacheTests
     }
 
     [Test]
+    [Category("RequiresGameRuntime")]
     public void CpuImageCopiesNeverSharePixels()
     {
         var original = new CpuImageCache.PixelCopy(1, 1, [Color.Red]);

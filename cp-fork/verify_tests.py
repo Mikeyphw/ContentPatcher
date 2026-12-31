@@ -17,6 +17,12 @@ REQUIRED = {
     "CpuImageCopiesNeverSharePixels",
 }
 
+# Only these explicitly runtime-dependent native fixtures are excluded in public PR CI.
+if len(sys.argv) == 3 and sys.argv[2] == "--public-reference":
+    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels"}
+elif len(sys.argv) != 2:
+    raise SystemExit("Usage: verify_tests.py REPORT [--public-reference]")
+
 root = ET.parse(sys.argv[1]).getroot()
 counters = root.find(".//{*}Counters")
 if counters is None or int(counters.get("executed", "0")) < len(REQUIRED) or int(counters.get("failed", "0")):

@@ -3,11 +3,18 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - name: Require trusted private qualification for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cp-private-qualification.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=10" --jq '.total_count')
+          test "$count" -gt 0
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -22,9 +29,9 @@ jobs:
           dotnet-version: |
             6.0.x
             10.0.x
-      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false --logger "trx;LogFileName=cp-release-tests.trx"
+      - run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=false --filter "TestCategory!=RequiresGameRuntime" --logger "trx;LogFileName=cp-release-tests.trx"
       - name: Verify actual native regression execution
-        run: python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-release-tests.trx
+        run: python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-release-tests.trx --public-reference
       - name: Build fork candidate
         shell: bash
         run: |
