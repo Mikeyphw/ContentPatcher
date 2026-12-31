@@ -33,6 +33,14 @@ internal class Token : IToken
     /// <summary>Whether native update is a proven no-op, including immutable providers marked mutable for replacement.</summary>
     internal bool HasNativeImmutableProvider => this.GetType() == typeof(Token) && this.Values.GetType() == typeof(ImmutableValueProvider);
 
+    /// <summary>Only the exact built-in clock normalizer is qualified for shared condition memoization.</summary>
+    internal bool HasNativeTimeNormalizer => this.GetType() == typeof(Token)
+        && this.Values.GetType() == typeof(TimeValueProvider)
+        && this.NormalizeValue is { } normalize
+        && ReferenceEquals(normalize.Target, this.Values)
+        && normalize.Method.DeclaringType == typeof(TimeValueProvider)
+        && normalize.Method.Name == "NormalizeValueImpl";
+
     /// <inheritdoc />
     public bool IsDeterministicForInput => !this.Values.IsMutable || this.Values.IsDeterministicForInput;
 

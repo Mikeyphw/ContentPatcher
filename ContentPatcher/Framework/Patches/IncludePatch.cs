@@ -32,6 +32,9 @@ internal class IncludePatch : Patch
     /// <summary>Whether the patch already tried loading the <see cref="Patch.FromAsset"/> asset for the current context. This doesn't necessarily mean it succeeded (e.g. the file may not have existed).</summary>
     private bool AttemptedDataLoad;
 
+    private static readonly PropertyInfo[] SecondaryContentFields = typeof(ContentConfig).GetProperties()
+        .Where(property => property.Name != nameof(ContentConfig.Changes)).ToArray();
+
 
     /*********
     ** Accessors
@@ -210,11 +213,8 @@ internal class IncludePatch : Patch
     /// <param name="content">The content to validate.</param>
     private IEnumerable<string> GetInvalidFields(ContentConfig content)
     {
-        foreach (PropertyInfo property in typeof(ContentConfig).GetProperties())
+        foreach (PropertyInfo property in SecondaryContentFields)
         {
-            if (property.Name == nameof(ContentConfig.Changes))
-                continue;
-
             object? value = property.GetValue(content);
             bool hasValue = value is IEnumerable list
                 ? list.Cast<object>().Any()

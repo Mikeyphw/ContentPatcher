@@ -1,0 +1,21 @@
+using ContentPatcher.Framework.Performance;
+
+namespace ContentPatcher;
+
+/// <summary>Explicit discovery contract for external performance mods; do not infer ownership from mod version.</summary>
+public static class NativePerformanceCapabilities
+{
+    public const int ProtocolVersion = 1;
+
+    public static string[] GetCapabilities() =>
+    [
+        "include-descendant-index-v1", "include-header-plan-v1", "lexical-template-v1",
+        "native-condition-match-v1", "qualified-time-condition-memo-v1", "immutable-context-skip-v1",
+        "resolved-dependency-memo-v1", "constant-value-cache-v1", "asset-request-early-exit-v1"
+    ];
+
+    public static bool CpuImageCacheEnabled => CpuImageCache.Enabled;
+
+    public static string GetCacheDiagnostics() =>
+        $"lexical={LexicalTemplateCache.Stats()}; include={IncludeHeaderPlans.Stats()}; time={NormalizedConditionCache.Stats()}; constants={ConstantValueCache.Stats()}; image={CpuImageCache.Stats()}";
+}

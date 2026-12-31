@@ -106,7 +106,7 @@ internal static class InvariantSets
         {
             0 => InvariantSets.Zero,
             1 => InvariantSets.One,
-            _ => new InvariantSet(value.ToString())
+            _ => Performance.ConstantValueCache.Get(value.ToString())
         };
     }
 
@@ -116,7 +116,7 @@ internal static class InvariantSets
     {
         return
             InvariantSets.FromPredefinedValueOnly(value)
-            ?? new InvariantSet(value);
+            ?? Performance.ConstantValueCache.Get(value);
     }
 
     /// <summary>Get an immutable set containing only the given value, including the specific capitalization.</summary>
@@ -125,7 +125,7 @@ internal static class InvariantSets
     {
         return
             InvariantSets.FromPredefinedValueOnlyCaseSensitive(value)
-            ?? new InvariantSet(value);
+            ?? Performance.ConstantValueCache.Get(value);
     }
 
 

@@ -22,7 +22,8 @@
     ".yaml"
   ],
   "fork_owned_prefixes": [
-    "ContentPatcher/Framework/Performance/"
+    "ContentPatcher/Framework/Performance/",
+    "ContentPatcher/NativePerformanceCapabilities.cs"
   ],
   "required_check": "CP required CI",
   "strategy": "normal merge then exact additive C# imports; refuse unknown conflicts or protected upstream changes"

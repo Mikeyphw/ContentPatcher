@@ -108,7 +108,9 @@ internal class Condition : IContextual
             var normalize = token.NormalizeValue;
             this.CurrentValues = normalize == null && this.LiteralValues != null
                 ? this.LiteralValues
-                : this.Values.SplitValuesUnique(normalize);
+                : token is Token { HasNativeTimeNormalizer: true } && this.Values.GetType() == typeof(LiteralString)
+                    ? Performance.NormalizedConditionCache.Get(this.Values.Value ?? string.Empty, () => this.Values.SplitValuesUnique(normalize))
+                    : this.Values.SplitValuesUnique(normalize);
 
             this.IsMatch = Performance.NativeConditionMatch.Matches(token.GetValues(this.Input), this.CurrentValues);
         }
