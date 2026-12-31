@@ -7,7 +7,7 @@ import stat
 import zipfile
 from pathlib import Path, PurePosixPath
 
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+-cp\.7\.[0-9]+\.[0-9a-f]{12}\Z")
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+-cp\.7\.[0-9]+\.g[0-9a-f]{12}\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 ALLOWED = {".json", ".png", ".jpg", ".jpeg", ".gif", ".txt", ".md", ".pdb", ".dll", ".xml", ".tmx", ".tbin", ".xnb", ".csv", ".yml", ".yaml", ".html", ".css", ".svg"}
 MAX_BYTES = 64 * 1024 * 1024
@@ -54,7 +54,7 @@ def verify_archive(archive, version):
     return hashlib.sha256(archive.read_bytes()).hexdigest()
 
 def make_receipt(directory, version, commit, public_run, trusted_run):
-    require(SHA.fullmatch(commit) and version.endswith("." + commit[:12]), "commit/version mismatch")
+    require(SHA.fullmatch(commit) and version.endswith(".g" + commit[:12]), "commit/version mismatch")
     require(public_run > 0 and trusted_run > 0, "missing qualification runs")
     archives = list(directory.glob("*.zip"))
     require(len(archives) == 1, "expected exactly one Content Patcher archive")

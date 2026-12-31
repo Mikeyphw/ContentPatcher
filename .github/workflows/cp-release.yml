@@ -98,7 +98,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           upstream=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("ContentPatcher/ContentPatcher.csproj").findtext(".//Version"))')
           [[ "$upstream" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version="$upstream-cp.7.$(git show -s --format=%ct HEAD).${SOURCE_SHA:0:12}"
+          version="$upstream-cp.7.$(git show -s --format=%ct HEAD).g${SOURCE_SHA:0:12}"
           rm -rf _releases
           dotnet build ContentPatcher/ContentPatcher.csproj -c Release -p:GamePath="${{ github.workspace }}/.cp-build-references" -p:EnableModDeploy=false -p:EnableModZip=true -p:Version="$version"
           python3 cp-fork/package.py _releases --version "$version" --commit "$SOURCE_SHA" --public-run "$PUBLIC_RUN" --trusted-run "$TRUSTED_RUN"
@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-cp\.7\.[0-9]+\.[0-9a-f]{12}$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-cp\.7\.[0-9]+\.g[0-9a-f]{12}$ ]]
           file="ContentPatcher-$VERSION.zip"
           tag="v$VERSION"
           verify() {

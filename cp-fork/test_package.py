@@ -6,7 +6,7 @@ from pathlib import Path
 from package import make_receipt, verify_archive
 
 COMMIT = "0123456789abcdef" * 2 + "01234567"
-VERSION = "2.9.1-cp.7.123." + COMMIT[:12]
+VERSION = "2.9.1-cp.7.123.g" + COMMIT[:12]
 MANIFEST = {"UniqueID": "Pathoschild.ContentPatcher", "EntryDll": "ContentPatcher.dll", "Version": VERSION, "UpdateKeys": ["GitHub:Mikeyphw/ContentPatcher"]}
 
 class PackageTests(unittest.TestCase):
