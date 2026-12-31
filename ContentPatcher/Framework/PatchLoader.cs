@@ -95,10 +95,9 @@ internal class PatchLoader
         TokenParser tokenParser = new TokenParser(validatorPatchContext, contentPack.Manifest, contentPack.Migrator, this.InstalledMods);
 
         // preprocess patches
-        PatchConfig[] patches = this.SplitPatches(rawPatches).ToArray();
+        PatchConfig[] patches = PreparePatchHeaders(rawPatches, usePlan: parentPatch is IncludePatch);
         if (!patches.Any())
             return [];
-        this.UniquelyNamePatches(patches);
 
         // apply patch-list migrations
         // lower-level migrations are applied in LoadPatch below
@@ -227,13 +226,13 @@ internal class PatchLoader
 
     /// <summary>Split patches with multiple <see cref="PatchConfig.Target"/> and/or <see cref="PatchConfig.FromFile"/> values.</summary>
     /// <param name="patches">The patches to split.</param>
-    private IEnumerable<PatchConfig> SplitPatches(IEnumerable<PatchConfig> patches)
+    private static IEnumerable<PatchConfig> SplitPatches(IEnumerable<PatchConfig> patches)
     {
         foreach (PatchConfig patch in patches)
         {
             // split target and from-file values
-            string[] targets = this.Lexer.SplitLexically(patch.Target).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            string[] fromFiles = this.Lexer.SplitLexically(patch.FromFile).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            string[] targets = Lexer.Instance.SplitLexically(patch.Target).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            string[] fromFiles = Lexer.Instance.SplitLexically(patch.FromFile).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
             // no split needed
             if (targets.Length <= 1 && fromFiles.Length <= 1)
@@ -272,7 +271,7 @@ internal class PatchLoader
 
                     // add descriptive log name
                     if (string.IsNullOrWhiteSpace(newPatch.LogName))
-                        newPatch.LogName = this.GetDefaultPatchName(newPatch);
+                        newPatch.LogName = GetDefaultPatchName(newPatch);
                     else
                     {
                         List<string> labels = [];
@@ -292,15 +291,25 @@ internal class PatchLoader
         }
     }
 
+    /// <summary>Prepare native patch split/name instructions before migrations.</summary>
+    internal static PatchConfig[] PreparePatchHeaders(PatchConfig[] raw, bool usePlan)
+    {
+        if (usePlan)
+            return Performance.IncludeHeaderPlans.Prepare(raw, SplitPatches, UniquelyNamePatches);
+        PatchConfig[] patches = SplitPatches(raw).ToArray();
+        UniquelyNamePatches(patches);
+        return patches;
+    }
+
     /// <summary>Set a unique name for all patches in a content pack.</summary>
     /// <param name="patches">The patches to name.</param>
-    private void UniquelyNamePatches(PatchConfig[] patches)
+    private static void UniquelyNamePatches(PatchConfig[] patches)
     {
         // add default log names
         foreach (PatchConfig patch in patches)
         {
             if (string.IsNullOrWhiteSpace(patch.LogName))
-                patch.LogName = this.GetDefaultPatchName(patch);
+                patch.LogName = GetDefaultPatchName(patch);
         }
 
         // make names unique within content pack
@@ -314,7 +323,7 @@ internal class PatchLoader
 
     /// <summary>Get the default name for a patch, without accounting for unique discriminators.</summary>
     /// <param name="patch">The patch to name.</param>
-    private string GetDefaultPatchName(PatchConfig patch)
+    private static string GetDefaultPatchName(PatchConfig patch)
     {
         // default name if valid
         if (Enum.TryParse(patch.Action, ignoreCase: true, out PatchType type))

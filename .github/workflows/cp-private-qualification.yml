@@ -1,0 +1,48 @@
+name: CP trusted game-reference qualification
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cp-private-qualification-main
+  cancel-in-progress: true
+jobs:
+  trusted:
+    if: github.repository == 'Mikeyphw/ContentPatcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Mikeyphw/StardewBuildReferences
+          ref: 36596b49b5b930882cb6c020358a4e151d238ad1
+          token: ${{ secrets.STARDEW_BUILD_REFERENCES_READ_TOKEN }}
+          path: .private-game-references
+          persist-credentials: false
+          lfs: true
+      - name: Verify pinned reference checkout and checksums
+        working-directory: .private-game-references
+        run: |
+          test "$(git rev-parse HEAD)" = 36596b49b5b930882cb6c020358a4e151d238ad1
+          sha256sum --quiet -c SHA256SUMS
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+      - name: Build against trusted game references
+        run: dotnet build Tests.Mods/Tests.Mods.csproj -c Release -p:GamePath="${{ github.workspace }}/.private-game-references/linux-x64/game" -p:EnableModDeploy=false -p:EnableModZip=false
+      - name: Run managed qualification
+        run: dotnet test Tests.Mods/Tests.Mods.csproj -c Release --no-build -p:GamePath="${{ github.workspace }}/.private-game-references/linux-x64/game" --logger "trx;LogFileName=cp-private-tests.trx"
+      - name: Verify actual native regression execution
+        run: python3 cp-fork/verify_tests.py Tests.Mods/TestResults/cp-private-tests.trx
+      - name: Remove private inputs and compiled copies
+        if: always()
+        run: |
+          rm -rf .private-game-references Tests.Mods/TestResults
+          find . -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +

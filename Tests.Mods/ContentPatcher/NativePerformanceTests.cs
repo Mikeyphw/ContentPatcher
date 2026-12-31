@@ -53,6 +53,7 @@ internal class NativePerformanceTests
     }
 
     [Test]
+    [Category("RequiresGameRuntime")]
     public void ContextRechecksChangedDynamicDependencies()
     {
         int tick = 1;

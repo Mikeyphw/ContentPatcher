@@ -74,6 +74,7 @@ internal class RawContentPack
     /// <remarks>This only applies <see cref="IMigration.TryMigrateMainContent"/>; other migrations should be applied when loading the patches.</remarks>
     public bool TryReloadContent([NotNullWhen(false)] out string? error)
     {
+        Performance.CpuImageCache.Reset();
         const string filename = "content.json";
 
         // load raw file

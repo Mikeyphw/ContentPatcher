@@ -136,8 +136,8 @@ internal class Lexer
     /// <param name="trim">Whether the value should be trimmed.</param>
     public IEnumerable<ILexToken> ParseBits(string? rawText, bool impliedBraces, bool trim = false)
     {
-        IEnumerable<LexBit> bits = this.TokenizeString(rawText);
-        return this.ParseBits(bits, impliedBraces, trim);
+        return Performance.LexicalTemplateCache.Parse(rawText, impliedBraces, trim,
+            () => this.ParseBits(this.TokenizeString(rawText), impliedBraces, trim));
     }
 
     /// <summary>Parse a sequence of lexical character patterns into higher-level lexical tokens.</summary>

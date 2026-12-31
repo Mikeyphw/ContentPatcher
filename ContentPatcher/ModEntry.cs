@@ -121,6 +121,14 @@ internal class ModEntry : Mod
         CommonHelper.RemoveObsoleteFiles(this, "ContentPatcher.pdb"); // removed in 1.29.2
 
         this.Config = helper.ReadConfig<ModConfig>();
+        Framework.Performance.CpuImageCache.Enabled = this.Config.EnableExperimentalCpuImageCache;
+        if (this.Config.EnableExperimentalCpuImageCache)
+        {
+            helper.Events.Content.AssetsInvalidated += (_, _) => Framework.Performance.CpuImageCache.Reset();
+            helper.Events.Content.LocaleChanged += (_, _) => Framework.Performance.CpuImageCache.Reset();
+            helper.Events.GameLoop.DayStarted += (_, _) => Framework.Performance.CpuImageCache.Reset();
+            helper.Events.GameLoop.ReturnedToTitle += (_, _) => Framework.Performance.CpuImageCache.Reset();
+        }
 
         this.ScreenManager = new(this.CreateScreenManager);
 

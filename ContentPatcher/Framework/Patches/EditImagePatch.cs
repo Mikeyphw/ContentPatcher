@@ -206,9 +206,13 @@ internal class EditImagePatch : Patch
         // load image
         if (canUseRawData)
         {
-            rawData = this.ContentPack.ModContent.Load<IRawTextureData>(fromAsset);
+            if (!Performance.CpuImageCache.TryRead(this.ContentPack, fromAsset, out rawData, out var ticket))
+            {
+                rawData = this.ContentPack.ModContent.Load<IRawTextureData>(fromAsset);
+                Performance.CpuImageCache.Store(ticket, this.ContentPack, fromAsset, rawData);
+            }
             fullTexture = null;
-            width = rawData.Width;
+            width = rawData!.Width;
             height = rawData.Height;
         }
         else

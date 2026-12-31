@@ -13,6 +13,9 @@ internal class ModConfig
     /// <summary>Whether to enable debug features.</summary>
     public bool EnableDebugFeatures { get; set; }
 
+    /// <summary>Opt in to reusing byte-verified CPU-only PNG source images. Disable if another mod intercepts raw image loads.</summary>
+    public bool EnableExperimentalCpuImageCache { get; set; }
+
     /// <summary>The key bindings.</summary>
     public ModConfigKeys Controls { get; set; } = new();
 
