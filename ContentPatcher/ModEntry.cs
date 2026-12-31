@@ -147,6 +147,7 @@ internal class ModEntry : Mod
             pyTk is not null
             && pyTk.Manifest.Version.IsOlderThan("1.24.0")
             && typeof(Constants).GetProperty("ExecutionPath") != null; // not SMAPI strict mode (which drops PyTK workarounds)
+        NativePerformanceCapabilities.InitializeHookOwnership(this.Config.EnableNativeHookOwnership);
     }
 
     /// <inheritdoc />
