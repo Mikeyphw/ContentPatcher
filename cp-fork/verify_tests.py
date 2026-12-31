@@ -21,11 +21,17 @@ REQUIRED = {
     "ConstructorTapeCacheCanReplaceAndRemoveWithoutRetainingWeight",
     "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers",
     "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson",
+    "CompiledGraphResolvesForwardAliasesAndCycles",
+    "CompiledDispatchPreservesRegistrationOrder",
+    "ContextInvalidationTracksOnlyLivePatches",
+    "ContextSplitAndFormattingPreserveNativeValues",
+    "ContextRevisionNotifiesOnRegistrationChanges",
+    "CompiledContextReplaysDependentValuesInNativeOrder",
 }
 
 # Only these explicitly runtime-dependent native fixtures are excluded in public PR CI.
 if len(sys.argv) == 3 and sys.argv[2] == "--public-reference":
-    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson"}
+    REQUIRED -= {"ContextRechecksChangedDynamicDependencies", "CpuImageCopiesNeverSharePixels", "ConstructorJsonIdentityPreservesScalarKindsAndTypedNumbers", "RecursiveConstructionReplaysAllActionsWithNativeOrderAndFreshJson", "CompiledContextReplaysDependentValuesInNativeOrder"}
 elif len(sys.argv) != 2:
     raise SystemExit("Usage: verify_tests.py REPORT [--public-reference]")
 

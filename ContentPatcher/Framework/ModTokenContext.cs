@@ -50,8 +50,13 @@ internal class ModTokenContext : IContext
     /// <summary>Whether any tokens haven't received a context update yet.</summary>
     private bool HasNewTokens;
 
-    // Recomputed only when local registration changes; unknown or derived providers retain native updates.
-    private bool AllLocalTokensNativeImmutable = true;
+    private bool DependencyPlanDirty = true;
+    private Performance.CompiledDynamicDependencies? CompiledDependencies;
+    private Performance.OrderedDependencyDispatch<ManagedManualToken>? DynamicResetDispatch;
+    private Performance.OrderedDependencyDispatch<DynamicTokenValue>? DynamicValueDispatch;
+    private IToken[]? LocalUpdatePlan;
+    internal long DependencyRevision { get; private set; }
+    internal event Action<ModTokenContext>? DependencyTopologyChanged;
 
     private readonly Performance.ResolvedDependencyMemo DependencyMemo = new();
 
@@ -95,8 +100,7 @@ internal class ModTokenContext : IContext
             throw new InvalidOperationException($"The '{token.Name}' token is already registered.");
 
         this.LocalContext.Save(token);
-        this.AllLocalTokensNativeImmutable &= token is Token native && native.HasNativeImmutableProvider;
-        this.HasNewTokens = true;
+        this.InvalidateDependencyTopology();
     }
 
     /// <summary>Remove a registered local token.</summary>
@@ -105,8 +109,7 @@ internal class ModTokenContext : IContext
     {
         using var dependencyMutation = this.DependencyMemo.BeginMutation();
         this.LocalContext.Remove(name);
-        this.AllLocalTokensNativeImmutable = this.LocalContext.Tokens.Values.All(token => token is Token native && native.HasNativeImmutableProvider);
-        this.HasNewTokens = true; // update dynamic tokens
+        this.InvalidateDependencyTopology();
     }
 
     /// <summary>Add a dynamic token value to the context.</summary>
@@ -184,7 +187,7 @@ internal class ModTokenContext : IContext
         }
 
         // track new token
-        this.HasNewTokens = true;
+        this.InvalidateDependencyTopology();
     }
 
     /// <summary>Add an alias token name to the context.</summary>
@@ -194,7 +197,7 @@ internal class ModTokenContext : IContext
     {
         using var dependencyMutation = this.DependencyMemo.BeginMutation();
         this.AliasTokenNames.Add(alias, actual);
-        this.HasNewTokens = true; // update dynamic tokens
+        this.InvalidateDependencyTopology();
     }
 
     /// <summary>Get the actual name referenced by a token alias.</summary>
@@ -209,8 +212,10 @@ internal class ModTokenContext : IContext
     /// <param name="globalChangedTokens">The global token values which changed.</param>
     public void UpdateContext(IInvariantSet globalChangedTokens)
     {
-        if (!this.HasNewTokens && this.AllLocalTokensNativeImmutable
-            && (this.DynamicTokens.Count == 0 || !globalChangedTokens.Any(this.DynamicTokenDependents.ContainsKey)))
+        this.EnsureCompiledDependencies();
+        this.LocalUpdatePlan ??= this.LocalContext.Tokens.Values.Where(token => token is not Token native || !native.HasNativeImmutableProvider).ToArray();
+        if (!this.HasNewTokens && this.LocalUpdatePlan.Length == 0
+            && (this.DynamicTokens.Count == 0 || !globalChangedTokens.Any(token => this.GetDependents(token) != null)))
             return;
 
         bool resetDynamicTokens = this.HasNewTokens;
@@ -219,11 +224,11 @@ internal class ModTokenContext : IContext
         // update local standard tokens
         // Some local tokens may change independently (e.g. Random), so we need to update all
         // of them here.
-        foreach (IToken token in this.LocalContext.GetTokens(enforceContext: false))
+        foreach (IToken token in this.LocalUpdatePlan)
         {
             if (token.IsMutable && token.UpdateContext(this))
             {
-                if (!resetDynamicTokens && this.DynamicTokenDependents.TryGetValue(token.Name, out MutableInvariantSet? dependents))
+                if (!resetDynamicTokens && this.GetDependents(token.Name) is { } dependents)
                 {
                     updateDynamicTokens ??= [];
                     updateDynamicTokens.AddRange(dependents);
@@ -239,7 +244,7 @@ internal class ModTokenContext : IContext
             {
                 foreach (string token in globalChangedTokens)
                 {
-                    if (this.DynamicTokenDependents.TryGetValue(token, out MutableInvariantSet? dependents))
+                    if (this.GetDependents(token) is { } dependents)
                     {
                         updateDynamicTokens ??= [];
                         updateDynamicTokens.AddRange(dependents);
@@ -253,11 +258,12 @@ internal class ModTokenContext : IContext
             // dynamic token can use the value of another), only updating the values that
             // changed isn't trivial. Instead, Content Patcher will track which global tokens
             // were used indirectly when deciding which patches to update.
-            if (!resetDynamicTokens && updateDynamicTokens != null && this.InterdependentTokens.Count > 0)
+            IInvariantSet interdependent = this.CompiledDependencies?.Interdependent ?? this.InterdependentTokens.GetImmutable();
+            if (!resetDynamicTokens && updateDynamicTokens != null && interdependent.Count > 0)
             {
                 foreach (string token in updateDynamicTokens)
                 {
-                    resetDynamicTokens = this.InterdependentTokens.Contains(token);
+                    resetDynamicTokens = interdependent.Contains(token);
                     if (resetDynamicTokens)
                         break;
                 }
@@ -266,19 +272,20 @@ internal class ModTokenContext : IContext
             // update dynamic tokens
             if (resetDynamicTokens || updateDynamicTokens != null)
             {
-                foreach ((string name, ManagedManualToken managed) in this.DynamicTokens)
+                IEnumerable<ManagedManualToken> resets = resetDynamicTokens ? this.DynamicTokens.Values
+                    : this.DynamicResetDispatch?.Select(updateDynamicTokens!.GetImmutable())
+                        ?? this.DynamicTokens.Values.Where(managed => updateDynamicTokens!.Contains(managed.Token.Name));
+                foreach (ManagedManualToken managed in resets)
                 {
-                    if (resetDynamicTokens || updateDynamicTokens!.Contains(name))
-                    {
-                        managed.ValueProvider.SetValue(InvariantSet.Empty);
-                        managed.ValueProvider.SetReady(false);
-                    }
+                    managed.ValueProvider.SetValue(InvariantSet.Empty);
+                    managed.ValueProvider.SetReady(false);
                 }
 
-                foreach (DynamicTokenValue tokenValue in this.DynamicTokenValues)
+                IEnumerable<DynamicTokenValue> values = resetDynamicTokens ? this.DynamicTokenValues
+                    : this.DynamicValueDispatch?.Select(updateDynamicTokens!.GetImmutable())
+                        ?? this.DynamicTokenValues.Where(value => updateDynamicTokens!.Contains(value.Name));
+                foreach (DynamicTokenValue tokenValue in values)
                 {
-                    if (!resetDynamicTokens && !updateDynamicTokens!.Contains(tokenValue.Name))
-                        continue;
 
                     tokenValue.UpdateContext(this);
                     if (tokenValue.IsReady && tokenValue.Conditions.All(p => p.IsMatch))
@@ -300,6 +307,9 @@ internal class ModTokenContext : IContext
     /// <param name="token">The token name to check.</param>
     public IInvariantSet GetTokensWhichAffect(string token)
     {
+        this.EnsureCompiledDependencies();
+        if (this.CompiledDependencies != null)
+            return this.CompiledDependencies.GetDependencies(token);
         return this.DynamicTokenDependencies.TryGetValue(token, out MutableInvariantSet? tokens)
             ? tokens.GetImmutable()
             : InvariantSet.Empty;
@@ -308,6 +318,7 @@ internal class ModTokenContext : IContext
     /// <summary>Resolve aliases and indirect dependencies in native enumeration order.</summary>
     internal IInvariantSet ResolveDependencies(IInvariantSet rawTokens)
     {
+        this.EnsureCompiledDependencies();
         if (this.DependencyMemo.TryGet(rawTokens, out var key, out IInvariantSet? result))
             return result!;
         MutableInvariantSet resolvedTokens = [];
@@ -335,7 +346,7 @@ internal class ModTokenContext : IContext
     /// <inheritdoc />
     public bool Contains(string name, bool enforceContext)
     {
-        return this.GetContexts().Any(p => p.Contains(name, enforceContext));
+        return this.ParentContext.Contains(name, enforceContext) || this.LocalContext.Contains(name, enforceContext) || this.DynamicContext.Contains(name, enforceContext);
     }
 
     /// <inheritdoc />
@@ -343,14 +354,9 @@ internal class ModTokenContext : IContext
     {
         string targetName = this.ResolveAlias(name);
 
-        foreach (IContext context in this.GetContexts())
-        {
-            IToken? token = context.GetToken(targetName, enforceContext);
-            if (token != null)
-                return token;
-        }
-
-        return null;
+        return this.ParentContext.GetToken(targetName, enforceContext)
+            ?? this.LocalContext.GetToken(targetName, enforceContext)
+            ?? this.DynamicContext.GetToken(targetName, enforceContext);
     }
 
     /// <inheritdoc />
@@ -374,6 +380,40 @@ internal class ModTokenContext : IContext
     /*********
     ** Private methods
     *********/
+    private void InvalidateDependencyTopology()
+    {
+        this.DependencyPlanDirty = true;
+        this.LocalUpdatePlan = null;
+        this.HasNewTokens = true;
+        this.DependencyRevision++;
+        this.DependencyTopologyChanged?.Invoke(this);
+    }
+
+    private void EnsureCompiledDependencies()
+    {
+        if (!this.DependencyPlanDirty)
+            return;
+
+        this.DependencyPlanDirty = false;
+        var direct = new InvariantDictionary<IInvariantSet>();
+        if (Performance.ContextCompilation.Enabled && this.DynamicTokens.Count <= 4096)
+        {
+            foreach (var pair in this.DynamicTokens)
+                direct[pair.Key] = pair.Value.ValueProvider.GetTokensUsed();
+        }
+        this.CompiledDependencies = Performance.ContextCompilation.Enabled && this.DynamicTokens.Count <= 4096 ? Performance.CompiledDynamicDependencies.TryBuild(direct, this.ResolveAlias,
+            name => this.GetToken(name, enforceContext: false)?.GetTokensUsed()) : null;
+        this.DynamicResetDispatch = Performance.ContextCompilation.Enabled && this.DynamicTokens.Count <= 4096 ? new(this.DynamicTokens.Values, managed => managed.Token.Name) : null;
+        this.DynamicValueDispatch = Performance.ContextCompilation.Enabled && this.DynamicTokenValues.Count <= 32768 ? new(this.DynamicTokenValues, value => value.Name) : null;
+    }
+
+    private IInvariantSet? GetDependents(string token)
+    {
+        if (this.CompiledDependencies != null)
+            return this.CompiledDependencies.GetDependents(token);
+        return this.DynamicTokenDependents.TryGetValue(token, out var dependents) ? dependents.GetImmutable() : null;
+    }
+
     /// <summary>Get the underlying contexts in priority order.</summary>
     private IEnumerable<IContext> GetContexts()
     {

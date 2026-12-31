@@ -56,7 +56,7 @@ internal class ManualValueProvider : BaseValueProvider
 
         // get possible values from literal token
         IInvariantSet splitValues = possibleValues.SplitValuesUnique();
-        this.AllowedRootValues.AddRange(possibleValues.SplitValuesUnique());
+        this.AllowedRootValues.AddRange(splitValues);
         if (splitValues.Count > 1)
             this.MayReturnMultipleValuesForRoot = true;
     }

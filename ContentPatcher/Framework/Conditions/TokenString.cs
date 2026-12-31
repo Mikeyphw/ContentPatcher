@@ -329,8 +329,7 @@ internal class TokenString : IManagedTokenString
                     }
 
                     // get text representation
-                    string[] values = token.GetValues(part.InputArgs).ToArray();
-                    text = string.Join(", ", values);
+                    text = Performance.NativeConditionMatch.FormatValues(token.GetValues(part.InputArgs));
                     return true;
                 }
 

@@ -7,6 +7,9 @@ namespace ContentPatcher.Framework;
 /// <summary>A record of the values under which a patch was previously indexed.</summary>
 internal class IndexedPatchValues
 {
+    public ModTokenContext? Context { get; set; }
+    public long DependencyRevision { get; set; }
+
     /// <summary>The patch target, as returned by <see cref="IPatch.TargetAsset"/>.</summary>
     public IAssetName? Target { get; set; }
 

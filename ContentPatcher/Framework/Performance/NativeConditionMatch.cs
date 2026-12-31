@@ -14,6 +14,8 @@ internal static class NativeConditionMatch
     private sealed class Scope : IDisposable
     {
         public readonly Dictionary<(IInvariantSet, IInvariantSet), bool> Results = [];
+        public readonly Dictionary<IInvariantSet, string> Texts = new(ReferenceEqualityComparer.Instance);
+        public int TextChars;
         public int Depth = 1;
         public void Dispose()
         {
@@ -30,6 +32,29 @@ internal static class NativeConditionMatch
             return scope;
         }
         return Current = new Scope();
+    }
+
+    public static string FormatValues(IInvariantSet values)
+    {
+        if (!ContextCompilation.Enabled || values.GetType() != typeof(InvariantSet))
+            return string.Join(", ", values.ToArray());
+        if (values.Count == 0)
+            return string.Empty;
+        if (values.Count == 1)
+            return values.First() ?? string.Empty;
+        if (Current is { } scope && values.Count <= 64)
+        {
+            if (scope.Texts.TryGetValue(values, out string? cached))
+                return cached;
+            string text = string.Join(", ", values);
+            if (scope.Texts.Count < 4096 && text.Length <= 4096 && scope.TextChars + text.Length <= 262144)
+            {
+                scope.Texts.Add(values, text);
+                scope.TextChars += text.Length;
+            }
+            return text;
+        }
+        return string.Join(", ", values);
     }
 
     public static bool Matches(IInvariantSet actual, IInvariantSet expected)
