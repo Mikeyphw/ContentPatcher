@@ -60,6 +60,7 @@ internal class PatchManager
     private readonly Dictionary<IAssetName, SortedSet<IPatch>> PatchesByCurrentTarget = [];
 
     /// <summary>The values under which each patch is indexed in <see cref="PatchesAffectedByToken"/> and <see cref="PatchesByCurrentTarget"/>.</summary>
+    private readonly Performance.DependencyInvalidationIndex<ModTokenContext, IPatch> ContextDependencyIndex = new();
     private readonly Dictionary<IPatch, IndexedPatchValues> IndexedPatchValues = new(new ObjectReferenceComparer<IPatch>());
 
     /// <summary>The new patches which haven't received a context update yet.</summary>
@@ -202,6 +203,8 @@ internal class PatchManager
         while (patchQueue.Any())
         {
             IPatch patch = patchQueue.Dequeue();
+            if (!this.IndexedPatchValues.ContainsKey(patch))
+                continue;
 
             // log asset name
             if (verbose && prevAssetName != patch.TargetAsset)
@@ -228,6 +231,8 @@ internal class PatchManager
                 this.Monitor.Log(ex.ToString());
                 changed = false;
             }
+            if (!this.IndexedPatchValues.ContainsKey(patch))
+                continue;
             bool isReady = patch.IsReady;
 
             // handle specific patch types
@@ -333,6 +338,9 @@ internal class PatchManager
             this.Monitor.Log(report.ToString());
         }
 
+        reloadAssetNames.UnionWith(this.AssetsWithRemovedPatches);
+        this.AssetsWithRemovedPatches.Clear();
+
         // reload assets if needed
         if (reloadAssetNames.Any())
         {
@@ -387,6 +395,7 @@ internal class PatchManager
             this.AssetsWithRemovedPatches.Add(patch.TargetAsset);
 
         // update indexes
+        this.PendingPatches.Remove(patch);
         this.DeIndexPatch(patch);
     }
 
@@ -692,6 +701,19 @@ internal class PatchManager
             }
         }
 
+        // Registration changes are not ordinary token-value ticks. Refresh indexes and recheck
+        // only the owning pack's live patches, regardless of their scheduled update rate.
+        foreach (ModTokenContext context in this.ContextDependencyIndex.TakeDirty())
+        {
+            foreach (IPatch patch in this.ContextDependencyIndex.GetPatches(context))
+            {
+                if (!this.IndexedPatchValues.ContainsKey(patch))
+                    continue;
+                this.IndexPatch(patch, context);
+                patches.Add(patch);
+            }
+        }
+
         // add uninitialized patches
         patches.AddRange(this.PendingPatches);
 
@@ -741,6 +763,16 @@ internal class PatchManager
             this.IndexedPatchValues[patch] = prevValues = new IndexedPatchValues();
         }
 
+        bool contextChanged = !ReferenceEquals(prevValues.Context, modContext);
+        if (contextChanged)
+        {
+            if (prevValues.Context is { } previous && this.ContextDependencyIndex.Untrack(previous, patch))
+                previous.DependencyTopologyChanged -= this.OnDependencyTopologyChanged;
+            if (this.ContextDependencyIndex.Track(modContext, patch))
+                modContext.DependencyTopologyChanged += this.OnDependencyTopologyChanged;
+            prevValues.Context = modContext;
+        }
+
         // index by target
         {
             IAssetName? curTarget = patch.TargetAsset;
@@ -766,7 +798,8 @@ internal class PatchManager
             IInvariantSet curRawTokens = patch.GetTokensUsed();
             IInvariantSet prevRawTokens = prevValues.RawTokens;
 
-            if (isNew || !curRawTokens.SetEquals(prevRawTokens))
+            if (isNew || contextChanged || prevValues.DependencyRevision != modContext.DependencyRevision
+                || (!ReferenceEquals(curRawTokens, prevRawTokens) && !curRawTokens.SetEquals(prevRawTokens)))
             {
                 IInvariantSet resolvedTokens = this.ResolveTokensUsed(curRawTokens, modContext);
 
@@ -787,6 +820,7 @@ internal class PatchManager
 
                 prevValues.RawTokens = curRawTokens;
                 prevValues.ResolvedTokens = resolvedTokens;
+                prevValues.DependencyRevision = modContext.DependencyRevision;
             }
         }
     }
@@ -797,6 +831,8 @@ internal class PatchManager
     {
         if (this.IndexedPatchValues.Remove(patch, out IndexedPatchValues? prevValues))
         {
+            if (prevValues.Context is { } context && this.ContextDependencyIndex.Untrack(context, patch))
+                context.DependencyTopologyChanged -= this.OnDependencyTopologyChanged;
             if (prevValues.Target is not null)
                 this.PatchesByCurrentTarget[prevValues.Target].Remove(patch);
 
@@ -804,6 +840,8 @@ internal class PatchManager
                 this.PatchesAffectedByToken[tokenName].Remove(patch);
         }
     }
+
+    private void OnDependencyTopologyChanged(ModTokenContext context) => this.ContextDependencyIndex.MarkDirty(context);
 
     /// <summary>Resolve token aliases and add indirect tokens to a list of used tokens.</summary>
     /// <param name="rawTokens">The raw tokens to resolve.</param>

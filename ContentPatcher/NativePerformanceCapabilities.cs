@@ -11,10 +11,13 @@ public static class NativePerformanceCapabilities
     [
         "include-descendant-index-v1", "include-header-plan-v1", "include-construction-tape-v1", "lexical-template-v1",
         "native-condition-match-v1", "qualified-time-condition-memo-v1", "immutable-context-skip-v1",
-        "resolved-dependency-memo-v1", "constant-value-cache-v1", "asset-request-early-exit-v1"
+        "resolved-dependency-memo-v1", "constant-value-cache-v1", "asset-request-early-exit-v1",
+        "compiled-context-dependency-v1", "context-topology-invalidation-v1", "native-split-values-v1", "scoped-token-text-v1"
     ];
 
     public static bool IncludeConstructionEnabled => IncludeConstructionCache.Enabled;
+
+    public static bool ContextCompilationEnabled => ContextCompilation.Enabled;
 
     public static bool CpuImageCacheEnabled => CpuImageCache.Enabled;
 

@@ -30,6 +30,7 @@ internal class TokenManager : IContext
 
     /// <summary>Whether the next context update is the first one.</summary>
     private bool IsFirstUpdate = true;
+    private IToken[]? GlobalUpdatePlan;
 
     /// <summary>A cached local context for a content pack.</summary>
     /// <param name="Context">The token context containing dynamic tokens and aliases for the content pack.</param>
@@ -129,7 +130,9 @@ internal class TokenManager : IContext
             MutableInvariantSet changedTokens = [];
 
             // update global tokens
-            foreach (IToken token in this.GlobalContext.Tokens.Values)
+            IEnumerable<IToken> updateTokens = this.IsFirstUpdate || !Performance.ContextCompilation.Enabled ? this.GlobalContext.Tokens.Values
+                : (this.GlobalUpdatePlan ??= this.GlobalContext.Tokens.Values.Where(token => token is not Token native || !native.HasNativeImmutableProvider).ToArray());
+            foreach (IToken token in updateTokens)
             {
                 bool changed =
                     (token.IsMutable && token.UpdateContext(this)) // token changed state/value

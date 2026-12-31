@@ -122,6 +122,7 @@ internal class ModEntry : Mod
 
         this.Config = helper.ReadConfig<ModConfig>();
         Framework.Performance.IncludeConstructionCache.Enabled = this.Config.EnableCompiledIncludeConstruction;
+        Framework.Performance.ContextCompilation.Enabled = this.Config.EnableCompiledContextEvaluation;
         helper.Events.Content.LocaleChanged += (_, _) => Framework.Performance.IncludeConstructionCache.Reset();
         helper.Events.GameLoop.ReturnedToTitle += (_, _) => Framework.Performance.IncludeConstructionCache.Reset();
         Framework.Performance.CpuImageCache.Enabled = this.Config.EnableExperimentalCpuImageCache;

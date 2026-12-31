@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using Pathoschild.Stardew.Common.Utilities;
+using ContentPatcher.Framework.Conditions;
+using ContentPatcher.Framework.Tokens;
 using StardewModdingAPI;
 using StardewValley.Extensions;
 
@@ -75,6 +77,9 @@ internal static class InternalExtensions
 
         if (string.IsNullOrWhiteSpace(tokenStr?.Value))
             return InvariantSets.Empty;
+
+        if (Performance.ContextCompilation.Enabled && normalize == null && (tokenStr.GetType() == typeof(LiteralString) || tokenStr.GetType() == typeof(TokenString)))
+            return Performance.SplitValueCache.Get(tokenStr.Value);
 
         string[] values = tokenStr.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (normalize != null)
