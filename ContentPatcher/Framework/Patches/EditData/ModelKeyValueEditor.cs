@@ -122,6 +122,8 @@ internal class ModelKeyValueEditor : BaseDataEditor
     private Dictionary<string, MemberInfo> GetFieldMap()
     {
         Type type = this.Data.GetType();
+        if (Performance.PatchBodyOptimization.TryGetMembers(type, out var cached))
+            return cached!;
         var map = new Dictionary<string, MemberInfo>(StringComparer.OrdinalIgnoreCase);
 
         foreach (FieldInfo field in type.GetFields())
@@ -140,6 +142,7 @@ internal class ModelKeyValueEditor : BaseDataEditor
             map[property.Name] = property;
         }
 
+        Performance.PatchBodyOptimization.StoreMembers(type, map);
         return map;
     }
 

@@ -22,6 +22,9 @@ internal class ModConfig
     /// <summary>Enable bounded native asset candidate plans and compiled dispatch.</summary>
     public bool EnableCompiledAssetDispatch { get; set; } = true;
 
+    /// <summary>Enable native data metadata, map tile lookup and CPU image region optimizations.</summary>
+    public bool EnableOptimizedPatchBodies { get; set; } = true;
+
     /// <summary>Opt in to reusing byte-verified CPU-only PNG source images. Disable if another mod intercepts raw image loads.</summary>
     public bool EnableExperimentalCpuImageCache { get; set; }
 

@@ -124,6 +124,7 @@ internal class ModEntry : Mod
         Framework.Performance.IncludeConstructionCache.Enabled = this.Config.EnableCompiledIncludeConstruction;
         Framework.Performance.ContextCompilation.Enabled = this.Config.EnableCompiledContextEvaluation;
         Framework.Performance.AssetDispatchOptimization.Enabled = this.Config.EnableCompiledAssetDispatch;
+        Framework.Performance.PatchBodyOptimization.Enabled = this.Config.EnableOptimizedPatchBodies;
         helper.Events.Content.LocaleChanged += (_, _) => Framework.Performance.IncludeConstructionCache.Reset();
         helper.Events.GameLoop.ReturnedToTitle += (_, _) => Framework.Performance.IncludeConstructionCache.Reset();
         Framework.Performance.CpuImageCache.Enabled = this.Config.EnableExperimentalCpuImageCache;

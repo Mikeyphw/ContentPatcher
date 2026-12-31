@@ -163,7 +163,11 @@ internal class EditImagePatch : Patch
 
         // apply source image
         if (rawSource is not null)
+        {
+            // Only native SMAPI editors receive rebased cropped cache hits; all other paths get a full copy.
+            rawSource = Performance.CpuImageCache.Materialize(rawSource, sourceArea, editor.GetType().Assembly == typeof(IAssetDataForImage).Assembly, out sourceArea);
             editor.PatchImage(rawSource, sourceArea, targetArea, (PatchMode)this.PatchMode);
+        }
         else
             editor.PatchImage(fullSource!, sourceArea, targetArea, (PatchMode)this.PatchMode);
     }
