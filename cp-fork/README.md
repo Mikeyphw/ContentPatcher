@@ -57,3 +57,7 @@ When the separately opt-in byte-verified CPU PNG cache hits, a private read leas
 
 ## Next qualification
 Compare baseline and fork with exact same content packs, save, language and config. Capture patch order, token readiness, asset invalidation, resulting data/map/image hashes and diagnostics. Measure cold/warm loads and day transitions independently, including memory and GC; do not infer device speedups from hosted tests.
+
+## CP-F06 native hook ownership
+
+At the end of Entry the fork resolves seven exact native method identities and publishes a defensive snapshot through NativePerformanceCapabilities.HookOwnershipProtocolVersion (1), HookOwnershipReady, HookOwnershipEnabled and GetOwnedHookTargets. The contract is all-or-nothing. It remains authoritative when optional optimization caches are disabled because native context topology, pending asset readiness and image lifetime correctness remain in the fork. EnableNativeHookOwnership defaults true; disable and restart for an explicit interoperability comparison. The fork does not itself unpatch other mods. A qualified consumer may cede precisely identified overlapping optimizer hooks before CP initializes; unrecognized handlers and unrelated hooks remain untouched. Use the matching Cinderbox consumer, not alpha.13 alone. Physical Android qualification remains necessary.

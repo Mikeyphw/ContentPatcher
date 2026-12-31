@@ -28,6 +28,9 @@ internal class ModConfig
     /// <summary>Opt in to reusing byte-verified CPU-only PNG source images. Disable if another mod intercepts raw image loads.</summary>
     public bool EnableExperimentalCpuImageCache { get; set; }
 
+    /// <summary>Advertise native ownership to qualified external optimizers (restart required).</summary>
+    public bool EnableNativeHookOwnership { get; set; } = true;
+
     /// <summary>The key bindings.</summary>
     public ModConfigKeys Controls { get; set; } = new();
 
